@@ -36,18 +36,34 @@ public class AIPlayerClient implements ClientModInitializer {
 
 
     static {
-        try {
-            botProfiles = GSON.fromJson(Files.newBufferedReader(BOT_PROFILE_PATH), JsonObject.class);
-        } catch (IOException e) {
-            System.out.println("Bot profiles not found yet — continuing with no bots registered.");
+        reloadBotProfiles();
+    }
+
+    private static void reloadBotProfiles() {
+        if (!Files.exists(BOT_PROFILE_PATH)) {
+            botProfiles = null;
+            return;
+        }
+        try (java.io.Reader reader = Files.newBufferedReader(BOT_PROFILE_PATH)) {
+            botProfiles = GSON.fromJson(reader, JsonObject.class);
+        } catch (IOException | com.google.gson.JsonParseException e) {
+            LOGGER.info("Bot profiles not readable yet - continuing with no bots registered: {}", e.getMessage());
             botProfiles = null;
         }
     }
 
 
     private static String getBotNameIfMentioned(String message) {
+        if (message == null) return null;
+        if (botProfiles == null) {
+            // settings.json5 may have been created after class initialisation (first launch)
+            reloadBotProfiles();
+        }
+        if (botProfiles == null) return null;
         String[] words = message.split("\\s+");
-        JsonObject profiles = botProfiles.getAsJsonObject("botGameProfile");
+        JsonObject profiles = botProfiles.has("botGameProfile") && botProfiles.get("botGameProfile").isJsonObject()
+                ? botProfiles.getAsJsonObject("botGameProfile") : null;
+        if (profiles == null) return null;
         for (String word : words) {
             String cleaned = word.replaceAll("[^a-zA-Z0-9]", "").toLowerCase();
             for (String botName : profiles.keySet()) {
@@ -169,46 +185,7 @@ public class AIPlayerClient implements ClientModInitializer {
                 if (botName == null) {
                     System.out.println("No bot name resolved for clarification! Skipping NLP call to prevent crash.");
                 } else {
-                    final UUID finalPlayerUUID = playerUUID;
-                    final String finalBotName  = botName;
-
-                    switch (llmProvider) {
-                        case "openai", "gpt", "google", "gemini", "anthropic", "claude", "xAI", "xai", "grok", "custom": {
-                            LLMClient llmClient = LLMClientFactory.createClient(llmProvider);
-                            if (llmClient != null) {
-                                LLMServiceHandler.runFromChat(combinedContext, finalBotName, finalPlayerUUID, llmClient);
-                            } else {
-                                LOGGER.error("LLM client is null for provider: {}", llmProvider);
-                                client.gui.toastManager().addToast(
-                                        new SystemToast(SystemToast.SystemToastId.CHUNK_LOAD_FAILURE,
-                                                Component.nullToEmpty("LLM Client factory error."),
-                                                Component.nullToEmpty("Error! Returned client is null! Cannot proceed!"))
-                                );
-                            }
-                            break;
-                        }
-                        case "player2": {
-                            LLMClient llmClient = LLMClientFactory.createClient(
-                                    "player2",
-                                    finalPlayerUUID,
-                                    msg -> ChatUtils.sendSystemMessage(null, msg)
-                            );
-                            if (llmClient != null) {
-                                LLMServiceHandler.runFromChat(combinedContext, finalBotName, finalPlayerUUID, llmClient);
-                            } else {
-                                LOGGER.error("Player2 client creation failed.");
-                            }
-                            break;
-                        }
-                        default:
-                            LOGGER.warn("Unsupported provider detected: {}", llmProvider);
-                            client.gui.toastManager().addToast(
-                                    new SystemToast(SystemToast.SystemToastId.NARRATOR_TOGGLE,
-                                            Component.nullToEmpty("Invalid LLM Client."),
-                                            Component.nullToEmpty("Set a supported OpenAI-compatible provider."))
-                            );
-                            break;
-                    }
+                    net.shasankp000.Network.ClientConfigNetworkManager.sendBotChatPacket(botName, combinedContext);
                 }
                 ChatContextManager.clearPendingClarification(playerUUID);
             }
@@ -248,46 +225,7 @@ public class AIPlayerClient implements ClientModInitializer {
             String botName = getBotNameIfMentioned(message);
             System.out.println("Mentioned bot name: " + botName);
             if (botName != null) {
-                final UUID finalPlayerUUID = playerUUID;
-                final String finalBotName  = botName;
-
-                switch (llmProvider) {
-                    case "openai", "gpt", "google", "gemini", "anthropic", "claude", "xAI", "xai", "grok", "custom": {
-                        LLMClient llmClient = LLMClientFactory.createClient(llmProvider);
-                        if (llmClient != null) {
-                            LLMServiceHandler.runFromChat(message, finalBotName, finalPlayerUUID, llmClient);
-                        } else {
-                            LOGGER.error("Error! Returned client is null! Cannot proceed!");
-                            client.gui.toastManager().addToast(
-                                    new SystemToast(SystemToast.SystemToastId.CHUNK_LOAD_FAILURE,
-                                            Component.nullToEmpty("LLM Client factory error."),
-                                            Component.nullToEmpty("Error! Returned client is null! Cannot proceed!"))
-                            );
-                        }
-                        break;
-                    }
-                    case "player2": {
-                        LLMClient llmClient = LLMClientFactory.createClient(
-                                "player2",
-                                finalPlayerUUID,
-                                msg -> ChatUtils.sendSystemMessage(null, msg)
-                        );
-                        if (llmClient != null) {
-                            LLMServiceHandler.runFromChat(message, finalBotName, finalPlayerUUID, llmClient);
-                        } else {
-                            LOGGER.error("Player2 client creation failed.");
-                        }
-                        break;
-                    }
-                    default:
-                        LOGGER.warn("Unsupported provider detected: {}", llmProvider);
-                        client.gui.toastManager().addToast(
-                                new SystemToast(SystemToast.SystemToastId.NARRATOR_TOGGLE,
-                                        Component.nullToEmpty("Invalid LLM Client."),
-                                        Component.nullToEmpty("Set a supported OpenAI-compatible provider."))
-                        );
-                        break;
-                }
+                net.shasankp000.Network.ClientConfigNetworkManager.sendBotChatPacket(botName, message);
             }
         });
 
