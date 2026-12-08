@@ -101,15 +101,20 @@ public class configNetworkManager {
 
                 switch (provider) {
                     case "openai":
+                    case "gpt":
                         AIPlayer.CONFIG.setOpenAIKey(newKey);
                         break;
                     case "gemini":
+                    case "google":
                         AIPlayer.CONFIG.setGeminiKey(newKey);
                         break;
                     case "claude":
+                    case "anthropic":
                         AIPlayer.CONFIG.setClaudeKey(newKey);
                         break;
                     case "grok":
+                    case "xai":
+                    case "xAI":
                         AIPlayer.CONFIG.setGrokKey(newKey);
                         break;
                     case "custom":

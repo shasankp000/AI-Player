@@ -107,18 +107,23 @@ public class ManualConfig {
                         this.save();
                         return new ArrayList<>(this.modelList);
                     case "openai":
+                    case "gpt":
                         modelFetcher = new OpenAIModelFetcher();
                         apiKey = this.openAIKey;
                         break;
                     case "claude":
+                    case "anthropic":
                         modelFetcher = new ClaudeModelFetcher();
                         apiKey = this.claudeKey;
                         break;
                     case "gemini":
+                    case "google":
                         modelFetcher = new GeminiModelFetcher();
                         apiKey = this.geminiKey;
                         break;
                     case "grok":
+                    case "xai":
+                    case "xAI":
                         modelFetcher = new GrokModelFetcher();
                         apiKey = this.grokKey;
                         break;

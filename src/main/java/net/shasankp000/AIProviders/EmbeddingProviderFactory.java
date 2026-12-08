@@ -49,6 +49,7 @@ public class EmbeddingProviderFactory {
                     );
 
                 case "gemini":
+                case "google":
                     apiKey = AIPlayer.CONFIG.getGeminiKey();
                     if (apiKey == null || apiKey.isEmpty()) {
                         throw new IllegalStateException("Gemini API key is not configured");
@@ -117,7 +118,7 @@ public class EmbeddingProviderFactory {
         return switch (provider.toLowerCase()) {
             case "ollama" -> "nomic-embed-text";
             case "openai" -> "text-embedding-3-small"; // Latest OpenAI embedding model
-            case "gemini" -> "text-embedding-004"; // Latest Gemini embedding model
+            case "gemini", "google" -> "gemini-embedding-001";
             case "grok", "custom" ->
                 // For OpenAI-compatible endpoints (Grok, LM Studio, VLLM, etc.)
                 // Use a common embedding model name that most providers support

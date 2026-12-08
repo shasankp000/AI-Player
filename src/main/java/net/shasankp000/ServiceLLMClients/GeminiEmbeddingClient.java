@@ -19,7 +19,9 @@ import java.util.List;
 public class GeminiEmbeddingClient implements EmbeddingClient {
     private static final Logger LOGGER = LoggerFactory.getLogger("Gemini-Embedding-Client");
     private static final String EMBEDDING_ENDPOINT_TEMPLATE = "https://generativelanguage.googleapis.com/v1beta/models/%s:embedContent";
-    private static final String DEFAULT_MODEL = "text-embedding-004"; // Latest embedding model
+    private static final String MODEL_INFO_ENDPOINT_TEMPLATE = "https://generativelanguage.googleapis.com/v1beta/models/%s";
+    public static final String DEFAULT_MODEL = "gemini-embedding-001";
+    public static final int OUTPUT_DIMENSIONALITY = 768;
 
     private final String apiKey;
     private final String modelName;
@@ -50,6 +52,8 @@ public class GeminiEmbeddingClient implements EmbeddingClient {
 
             JsonObject requestBody = new JsonObject();
             requestBody.add("content", content);
+            // Match 768 dimensions so embeddings stay compatible with existing SQLite vectors
+            requestBody.addProperty("outputDimensionality", OUTPUT_DIMENSIONALITY);
 
             String endpoint = String.format(EMBEDDING_ENDPOINT_TEMPLATE, modelName);
 
@@ -92,8 +96,7 @@ public class GeminiEmbeddingClient implements EmbeddingClient {
 
     @Override
     public int getEmbeddingDimension() {
-        // text-embedding-004 produces 768-dimensional embeddings
-        return 768;
+        return OUTPUT_DIMENSIONALITY;
     }
 
     @Override
@@ -104,9 +107,15 @@ public class GeminiEmbeddingClient implements EmbeddingClient {
     @Override
     public boolean isReachable() {
         try {
-            // Simple test with minimal text
-            generateEmbedding("test");
-            return true;
+            String endpoint = String.format(MODEL_INFO_ENDPOINT_TEMPLATE, modelName);
+            HttpRequest request = HttpRequest.newBuilder()
+                    .uri(URI.create(endpoint))
+                    .timeout(SharedHttpClient.SHORT_REQUEST_TIMEOUT)
+                    .header("x-goog-api-key", apiKey)
+                    .GET()
+                    .build();
+            HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+            return response.statusCode() == 200;
         } catch (Exception e) {
             return false;
         }

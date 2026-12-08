@@ -135,15 +135,20 @@ public class APIKeysScreen extends Screen {
 
         switch (llmMode) {
             case "openai":
+            case "gpt":
                 net.shasankp000.Network.ClientConfigNetworkManager.sendSaveAPIPacket(llmMode, this.openAIKeyField.getValue());
                 return;
             case "gemini":
+            case "google":
                 net.shasankp000.Network.ClientConfigNetworkManager.sendSaveAPIPacket(llmMode, this.geminiKeyField.getValue());
                 return;
             case "claude":
+            case "anthropic":
                 net.shasankp000.Network.ClientConfigNetworkManager.sendSaveAPIPacket(llmMode, this.claudeKeyField.getValue());
                 return;
             case "grok":
+            case "xai":
+            case "xAI":
                 net.shasankp000.Network.ClientConfigNetworkManager.sendSaveAPIPacket(llmMode, this.grokKeyField.getValue());
                 return;
             case "custom":

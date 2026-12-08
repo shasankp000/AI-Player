@@ -28,9 +28,9 @@ public class GeminiModelFetcher implements ModelFetcher {
 
         try {
             HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create("https://generativelanguage.googleapis.com/v1beta/models"))
+                    .uri(URI.create("https://generativelanguage.googleapis.com/v1beta/models?pageSize=100"))
                     .timeout(java.time.Duration.ofSeconds(15))
-                    .header("x-goog-api-key", apiKey)
+                    .header("x-goog-api-key", apiKey.trim())
                     .GET()
                     .build();
 
@@ -38,16 +38,21 @@ public class GeminiModelFetcher implements ModelFetcher {
 
             if (response.statusCode() == 200) {
                 JsonObject jsonResponse = JsonParser.parseString(response.body()).getAsJsonObject();
-                JsonArray models = jsonResponse.getAsJsonArray("models");
+                JsonArray models = jsonResponse.has("models") && jsonResponse.get("models").isJsonArray()
+                        ? jsonResponse.getAsJsonArray("models") : null;
+                if (models == null) {
+                    return modelList;
+                }
 
                 for (JsonElement modelElement : models) {
                     JsonObject modelObject = modelElement.getAsJsonObject();
+                    if (!modelObject.has("name")) continue;
                     String modelName = modelObject.get("name").getAsString();
                     // Gemini models start with "models/"
                     String modelId = modelName.startsWith("models/") ? modelName.substring(7) : modelName;
 
                     // Filter for generative models
-                    if (modelObject.has("supportedGenerationMethods")) {
+                    if (modelObject.has("supportedGenerationMethods") && modelObject.get("supportedGenerationMethods").isJsonArray()) {
                         JsonArray methods = modelObject.getAsJsonArray("supportedGenerationMethods");
                         for (JsonElement method : methods) {
                             if (method.getAsString().equals("generateContent")) {

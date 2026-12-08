@@ -51,7 +51,7 @@ public class EmbeddingClientFactory {
                     LOGGER.error("Gemini API key not set!");
                     yield null;
                 }
-                LOGGER.info("Using Gemini embeddings (text-embedding-004)");
+                LOGGER.info("Using Gemini embeddings (gemini-embedding-001)");
                 yield new GeminiEmbeddingClient(AIPlayer.CONFIG.getGeminiKey());
             }
             case "xAI", "xai", "grok" -> {

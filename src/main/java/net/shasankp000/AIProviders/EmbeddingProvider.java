@@ -202,6 +202,7 @@ public class EmbeddingProvider {
         partsArray.add(textPart);
         contentObj.add("parts", partsArray);
         requestJson.add("content", contentObj);
+        requestJson.addProperty("outputDimensionality", 768);
 
         String endpoint = baseUrl + "/v1beta/models/" + embeddingModel + ":embedContent";
         HttpRequest request = HttpRequest.newBuilder()
@@ -215,7 +216,7 @@ public class EmbeddingProvider {
         HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
 
         if (response.statusCode() != 200) {
-            throw new IOException("Gemini embeddings API returned status: " + response.statusCode());
+            throw new IOException("Gemini embeddings API returned status " + response.statusCode() + ": " + response.body());
         }
 
         JsonObject responseJson = JsonParser.parseString(response.body()).getAsJsonObject();
