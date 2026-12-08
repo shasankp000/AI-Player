@@ -1,16 +1,13 @@
 {
-	"required": false,
+	"required": true,
 	"package": "net.shasankp000.mixin",
 	"compatibilityLevel": "JAVA_25",
 	"mixins": [
-		"ExampleMixin",
 		"PlayerDamageMixin",
 		"PlayerPickupMixin"
 	],
 	"client": [
-		"ScreenMixin",
-		"InGameHudMixin",
-		"WorldRendererMixin"
+		"ScreenMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1
