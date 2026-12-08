@@ -86,9 +86,11 @@ public class HybridPlanner {
         LOGGER.info("[HybridPlanner] executeGoal called -- bot='{}', goalId={}, goal='{}'",
                 bot.getName().getString(), goalId, goalText);
 
-        // 1. Obtain the current bot State snapshot from BotEventHandler
-        // FIX: getCurrentState() takes no arguments
+        // 1. Obtain the current bot State snapshot from BotEventHandler (fall back to a fresh snapshot in Play mode)
         State currentState = BotEventHandler.getCurrentState();
+        if (currentState == null) {
+            currentState = BotEventHandler.createInitialState(bot);
+        }
         if (currentState == null) {
             LOGGER.warn("[HybridPlanner] Could not obtain State for bot '{}' -- skipping goal '{}'",
                     bot.getName().getString(), goalText);
@@ -96,10 +98,9 @@ public class HybridPlanner {
         }
 
         // 2. Build planner components
-        // FIX: GoalVector must be created first; ActionGraph constructor requires GoalVector
-        //      (no static ActionGraph.buildDefault() exists)
         GoalVector goalVector             = new GoalVector();
         ActionGraph actionGraph           = new ActionGraph(goalVector);
+        actionGraph.buildFromRegistry();
         MarkovChain2 markovChain          = new MarkovChain2();
         // FIX: getRLAgent() takes no arguments
         RLAgent rlAgent                   = BotEventHandler.getRLAgent();
