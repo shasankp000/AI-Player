@@ -1,23 +1,25 @@
 package net.shasankp000.Overlay;
 
-import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 public class ThinkingStateManager {
-    private static boolean active = false;
-    private static final List<String> reasoningLines = new ArrayList<>();
-    private static String botName = "";
-    private static boolean collapsed = true;
+    private static volatile boolean active = false;
+    private static final CopyOnWriteArrayList<String> reasoningLines = new CopyOnWriteArrayList<>();
+    private static volatile String botName = "";
+    private static volatile boolean collapsed = true;
 
     public static void start(String name) {
-        active = true;
         reasoningLines.clear();
-        botName = name;
+        botName = name != null ? name : "";
         collapsed = true;
+        active = true;
     }
 
     public static void appendThoughtLine(String line) {
-        reasoningLines.add(line.trim());
+        if (line != null) {
+            reasoningLines.add(line.trim());
+        }
     }
 
     public static void end() {

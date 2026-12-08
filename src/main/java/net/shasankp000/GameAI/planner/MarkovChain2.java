@@ -486,7 +486,7 @@ public class MarkovChain2 {
             Arrays.sort(files, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
             File latest = files[0];
 
-            try (ObjectInputStream ois = new ObjectInputStream(
+            try (ObjectInputStream ois = net.shasankp000.Database.SafeObjectInput.open(
                     new FileInputStream(latest))) {
                 Map<MarkovKey, MarkovStats> loaded =
                         (Map<MarkovKey, MarkovStats>) ois.readObject();
