@@ -49,10 +49,12 @@ public class WebSearchTool {
             return cached;
         }
 
+        String searchQuery = (generatedQuery == null || generatedQuery.isBlank() || generatedQuery.startsWith("❌"))
+                ? cleanQuery : generatedQuery.trim();
         String result;
         switch (AISearchConfig.PREFERRED_PROVIDER.toLowerCase()) {
-            case "gemini" -> result = geminiSearch(cleanQuery);
-            case "serper" -> result = serperSearch(cleanQuery);
+            case "gemini" -> result = geminiSearch(searchQuery);
+            case "serper" -> result = serperSearch(searchQuery);
             default -> result = "❌ No search provider configured.";
         }
 
@@ -70,20 +72,20 @@ public class WebSearchTool {
             String apiKey = AIPlayer.CONFIG.getGeminiKey();
             if (apiKey.isBlank()) return "❌ Gemini API key is missing.";
 
-            String url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=" + apiKey;
-            String payload = """
-            {
-              "contents": [{
-                "parts": [{
-                  "text": "Please provide a factual web-style answer for this question: %s"
-                }]
-              }]
-            }
-            """.formatted(query);
+            String url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent";
+            ObjectMapper mapper = new ObjectMapper();
+            var part = mapper.createObjectNode().put("text", "Please provide a factual web-style answer for this question: " + query);
+            var contentNode = mapper.createObjectNode();
+            contentNode.putArray("parts").add(part);
+            var root0 = mapper.createObjectNode();
+            root0.putArray("contents").add(contentNode);
+            String payload = mapper.writeValueAsString(root0);
 
             HttpRequest req = HttpRequest.newBuilder()
                     .uri(URI.create(url))
+                    .timeout(Duration.ofSeconds(60))
                     .header("Content-Type", "application/json")
+                    .header("x-goog-api-key", apiKey)
                     .POST(HttpRequest.BodyPublishers.ofString(payload))
                     .build();
 
@@ -107,10 +109,11 @@ public class WebSearchTool {
             if (apiKey.isBlank()) return "❌ Serper API key is missing.";
 
             String url = "https://google.serper.dev/search";
-            String payload = "{ \"q\": \"%s\" }".formatted(query);
+            String payload = new ObjectMapper().writeValueAsString(Map.of("q", query));
 
             HttpRequest req = HttpRequest.newBuilder()
                     .uri(URI.create(url))
+                    .timeout(Duration.ofSeconds(60))
                     .header("Content-Type", "application/json")
                     .header("X-API-KEY", apiKey)
                     .POST(HttpRequest.BodyPublishers.ofString(payload))

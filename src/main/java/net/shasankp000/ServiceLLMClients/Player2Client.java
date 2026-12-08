@@ -52,7 +52,15 @@ public class Player2Client implements LLMClient {
     private final Consumer<String> chatCallback;
 
     private final HttpClient http;
-    private final ScheduledExecutorService pinger;
+
+    // Single shared daemon pinger instead of one ScheduledExecutorService per Player2Client instance.
+    private static final java.util.Set<UUID> ACTIVE_PING_PLAYERS = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private static final ScheduledExecutorService SHARED_PINGER = Executors.newSingleThreadScheduledExecutor(r -> {
+        Thread t = new Thread(r, "p2-health-ping");
+        t.setDaemon(true);
+        return t;
+    });
+    private static final java.util.concurrent.atomic.AtomicBoolean PINGER_STARTED = new java.util.concurrent.atomic.AtomicBoolean(false);
 
     /**
      * @param playerUUID   Minecraft player UUID — used to look up their p2Key
@@ -63,11 +71,12 @@ public class Player2Client implements LLMClient {
         this.playerUUID   = playerUUID;
         this.modelName    = modelName;
         this.chatCallback = chatCallback;
-        this.http         = HttpClient.newHttpClient();
-        this.pinger       = Executors.newSingleThreadScheduledExecutor(
-                r -> Thread.ofVirtual().name("p2-health-ping").unstarted(r));
+        this.http         = SharedHttpClient.get();
 
-        startHealthPing();
+        if (playerUUID != null) {
+            ACTIVE_PING_PLAYERS.add(playerUUID);
+        }
+        ensureHealthPingRunning();
     }
 
     // -------------------------------------------------------------------------
@@ -100,6 +109,7 @@ public class Player2Client implements LLMClient {
 
             HttpRequest req = HttpRequest.newBuilder()
                     .uri(URI.create(BASE_URL + COMPLETIONS_PATH))
+                    .timeout(SharedHttpClient.DEFAULT_REQUEST_TIMEOUT)
                     .header("Authorization", "Bearer " + p2Key)
                     .header("Content-Type", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofString(requestBody.toString()))
@@ -141,6 +151,7 @@ public class Player2Client implements LLMClient {
         try {
             HttpRequest ping = HttpRequest.newBuilder()
                     .uri(URI.create(BASE_URL + HEALTH_PATH))
+                    .timeout(SharedHttpClient.SHORT_REQUEST_TIMEOUT)
                     .GET().build();
             HttpResponse<String> resp = http.send(ping, HttpResponse.BodyHandlers.ofString());
             if (resp.statusCode() != 200) {
@@ -171,28 +182,43 @@ public class Player2Client implements LLMClient {
     // Health ping (required by Player2 ToS — every 60 seconds)
     // -------------------------------------------------------------------------
 
-    private void startHealthPing() {
-        pinger.scheduleAtFixedRate(() -> {
-            String p2Key = Player2Auth.getToken(playerUUID);
-            if (p2Key == null) return;
-            try {
-                HttpRequest ping = HttpRequest.newBuilder()
-                        .uri(URI.create(BASE_URL + HEALTH_PATH))
-                        .header("Authorization", "Bearer " + p2Key)
-                        .GET().build();
-                HttpResponse<String> resp = http.send(ping, HttpResponse.BodyHandlers.ofString());
-                LOGGER.debug("[player2] Health ping → HTTP {}", resp.statusCode());
-            } catch (Exception e) {
-                LOGGER.warn("[player2] Health ping failed: {}", e.getMessage());
+    private static void ensureHealthPingRunning() {
+        if (!PINGER_STARTED.compareAndSet(false, true)) {
+            return;
+        }
+        SHARED_PINGER.scheduleAtFixedRate(() -> {
+            for (UUID uid : ACTIVE_PING_PLAYERS) {
+                String p2Key = Player2Auth.getToken(uid);
+                if (p2Key == null) continue;
+                try {
+                    HttpRequest ping = HttpRequest.newBuilder()
+                            .uri(URI.create(BASE_URL + HEALTH_PATH))
+                            .timeout(SharedHttpClient.SHORT_REQUEST_TIMEOUT)
+                            .header("Authorization", "Bearer " + p2Key)
+                            .GET().build();
+                    HttpResponse<String> resp = SharedHttpClient.get().send(ping, HttpResponse.BodyHandlers.ofString());
+                    LOGGER.debug("[player2] Health ping → HTTP {}", resp.statusCode());
+                } catch (Exception e) {
+                    LOGGER.warn("[player2] Health ping failed: {}", e.getMessage());
+                }
             }
         }, 60, 60, TimeUnit.SECONDS);
     }
 
     /**
-     * Shuts down the health pinger. Call this when the bot disconnects.
+     * Stops pinging for this player. Call this when the bot disconnects.
      */
     public void shutdown() {
-        pinger.shutdownNow();
+        if (playerUUID != null) {
+            ACTIVE_PING_PLAYERS.remove(playerUUID);
+        }
+    }
+
+    /**
+     * Clears all active health-ping registrations (e.g. on SERVER_STOPPED).
+     */
+    public static void clearActivePlayers() {
+        ACTIVE_PING_PLAYERS.clear();
     }
 
     // -------------------------------------------------------------------------

@@ -32,7 +32,7 @@ public class GeminiEmbeddingClient implements EmbeddingClient {
     public GeminiEmbeddingClient(String apiKey, String modelName) {
         this.apiKey = apiKey;
         this.modelName = modelName;
-        this.client = HttpClient.newHttpClient();
+        this.client = net.shasankp000.ServiceLLMClients.SharedHttpClient.get();
     }
 
     @Override
@@ -51,11 +51,13 @@ public class GeminiEmbeddingClient implements EmbeddingClient {
             JsonObject requestBody = new JsonObject();
             requestBody.add("content", content);
 
-            String endpoint = String.format(EMBEDDING_ENDPOINT_TEMPLATE, modelName) + "?key=" + apiKey;
+            String endpoint = String.format(EMBEDDING_ENDPOINT_TEMPLATE, modelName);
 
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create(endpoint))
+                    .timeout(java.time.Duration.ofSeconds(60))
                     .header("Content-Type", "application/json")
+                    .header("x-goog-api-key", apiKey)
                     .POST(HttpRequest.BodyPublishers.ofString(requestBody.toString()))
                     .build();
 

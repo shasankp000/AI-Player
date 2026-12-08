@@ -36,8 +36,12 @@ public class AISearchConfig {
             String json = Files.readString(configPath);
             ObjectMapper mapper = new ObjectMapper();
             JsonNode node = mapper.readTree(json);
-            GEMINI_API_KEY = node.path("gemini_api_key").asText("");
-            SERPER_API_KEY = node.path("serper_api_key").asText("");
+            String fileGeminiKey = node.path("gemini_api_key").asText("").trim();
+            if (!fileGeminiKey.isEmpty() && !fileGeminiKey.equals("YOUR_GEMINI_API_KEY_HERE")) {
+                GEMINI_API_KEY = fileGeminiKey;
+            }
+            String fileSerperKey = node.path("serper_api_key").asText("").trim();
+            SERPER_API_KEY = fileSerperKey.equals("YOUR_SERPER_API_KEY_HERE") ? "" : fileSerperKey;
             PREFERRED_PROVIDER = node.path("preferred_provider").asText("gemini");
         } catch (IOException e) {
             LOGGER.error("❌ Failed to load AI Search config: {}", e.getMessage());

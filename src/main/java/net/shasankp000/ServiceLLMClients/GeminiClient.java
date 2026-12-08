@@ -22,7 +22,7 @@ public class GeminiClient implements LLMClient {
     public GeminiClient(String apiKey, String modelName) {
         this.apiKey = apiKey;
         this.modelName = modelName;
-        this.client = HttpClient.newHttpClient();
+        this.client = net.shasankp000.ServiceLLMClients.SharedHttpClient.get();
     }
 
     @Override
@@ -46,8 +46,10 @@ public class GeminiClient implements LLMClient {
             requestBody.add("contents", contents);
 
             HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create("https://generativelanguage.googleapis.com/v1beta/models/" + modelName + ":generateContent?key=" + apiKey))
+                    .uri(URI.create("https://generativelanguage.googleapis.com/v1beta/models/" + modelName + ":generateContent"))
+                    .timeout(java.time.Duration.ofSeconds(90))
                     .header("Content-Type", "application/json")
+                    .header("x-goog-api-key", apiKey)
                     .POST(BodyPublishers.ofString(requestBody.toString()))
                     .build();
 
@@ -58,12 +60,25 @@ public class GeminiClient implements LLMClient {
             }
 
             JsonObject jsonResponse = JsonParser.parseString(response.body()).getAsJsonObject();
-            return jsonResponse.getAsJsonArray("candidates")
-                    .get(0).getAsJsonObject()
-                    .getAsJsonObject("content")
-                    .getAsJsonArray("parts")
-                    .get(0).getAsJsonObject()
-                    .get("text").getAsString();
+            JsonArray candidates = jsonResponse.has("candidates") ? jsonResponse.getAsJsonArray("candidates") : null;
+            if (candidates == null || candidates.isEmpty()) {
+                return "Error: Gemini returned no candidates (possibly blocked by safety filters).";
+            }
+            JsonObject content = candidates.get(0).getAsJsonObject().getAsJsonObject("content");
+            JsonArray parts = content != null && content.has("parts") ? content.getAsJsonArray("parts") : null;
+            if (parts == null || parts.isEmpty()) {
+                return "Error: Gemini returned an empty response.";
+            }
+            // Skip "thought" parts emitted by reasoning models and join the remaining text parts.
+            StringBuilder text = new StringBuilder();
+            for (int i = 0; i < parts.size(); i++) {
+                JsonObject part = parts.get(i).getAsJsonObject();
+                boolean thought = part.has("thought") && part.get("thought").getAsBoolean();
+                if (!thought && part.has("text")) {
+                    text.append(part.get("text").getAsString());
+                }
+            }
+            return text.toString();
 
         } catch (Exception e) {
             LOGGER.error("Error in Gemini Client: {}", e.getMessage());
@@ -81,7 +96,9 @@ public class GeminiClient implements LLMClient {
     public boolean isReachable() {
         try {
             HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create("https://generativelanguage.googleapis.com/v1beta/models?key=" + apiKey))
+                    .uri(URI.create("https://generativelanguage.googleapis.com/v1beta/models"))
+                    .timeout(java.time.Duration.ofSeconds(15))
+                    .header("x-goog-api-key", apiKey)
                     .GET()
                     .build();
             HttpResponse<String> response = client.send(request, BodyHandlers.ofString());

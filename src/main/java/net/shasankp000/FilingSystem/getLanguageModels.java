@@ -34,7 +34,7 @@ public class getLanguageModels {
         Set<String> modelSet = new HashSet<>();
 
         try {
-            HttpClient client = HttpClient.newHttpClient();
+            HttpClient client = net.shasankp000.ServiceLLMClients.SharedHttpClient.get();
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(new URI("http://localhost:11434/api/tags"))
                     .GET()

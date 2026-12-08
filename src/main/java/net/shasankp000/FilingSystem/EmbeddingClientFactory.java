@@ -40,13 +40,11 @@ public class EmbeddingClientFactory {
                 LOGGER.info("Using OpenAI embeddings (text-embedding-3-small)");
                 yield new OpenAIEmbeddingClient(AIPlayer.CONFIG.getOpenAIKey());
             }
-            case "anthropic", "claude" -> {
-                if (AIPlayer.CONFIG.getClaudeKey().isEmpty()) {
-                    LOGGER.error("Claude API key not set!");
-                    yield null;
-                }
-                LOGGER.info("Using Anthropic embeddings (Voyage AI)");
-                yield new AnthropicEmbeddingClient(AIPlayer.CONFIG.getClaudeKey());
+            case "anthropic", "claude", "ollama" -> {
+                // Anthropic has no embeddings API, and the Claude key must never be sent to a third party
+                // (Voyage AI). Use the local Ollama embedding model instead.
+                LOGGER.info("Using local Ollama embeddings for provider '{}'", mode);
+                yield createOllamaClient();
             }
             case "google", "gemini" -> {
                 if (AIPlayer.CONFIG.getGeminiKey().isEmpty()) {
@@ -108,13 +106,7 @@ public class EmbeddingClientFactory {
                 }
                 yield new OpenAIEmbeddingClient(AIPlayer.CONFIG.getOpenAIKey());
             }
-            case "anthropic", "claude" -> {
-                if (AIPlayer.CONFIG.getClaudeKey().isEmpty()) {
-                    LOGGER.error("Claude API key not set!");
-                    yield null;
-                }
-                yield new AnthropicEmbeddingClient(AIPlayer.CONFIG.getClaudeKey());
-            }
+            case "anthropic", "claude", "ollama" -> createOllamaClient();
             case "google", "gemini" -> {
                 if (AIPlayer.CONFIG.getGeminiKey().isEmpty()) {
                     LOGGER.error("Gemini API key not set!");

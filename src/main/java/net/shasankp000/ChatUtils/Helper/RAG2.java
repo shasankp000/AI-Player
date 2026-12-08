@@ -112,6 +112,11 @@ public class RAG2 {
     private static String getBestContextAnswer(String userPrompt, List<Double> queryEmbedding) {
         String webAnswer = WebSearchTool.search(userPrompt).trim();
         logger.info("🌐 Web search result: {}", webAnswer);
+        // WebSearchTool reports failures as "❌ ..." strings; never treat them as answers or persist them.
+        if (webAnswer.startsWith("❌")) {
+            logger.warn("⚠️ Web search failed, ignoring result: {}", webAnswer);
+            webAnswer = "";
+        }
 
         List<SQLiteDB.Memory> localMemories = SQLiteDB.findRelevantMemories(queryEmbedding, "conversation", 1);
         boolean hasLocal = !localMemories.isEmpty();

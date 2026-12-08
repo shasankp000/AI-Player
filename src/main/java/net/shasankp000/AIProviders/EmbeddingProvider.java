@@ -24,7 +24,7 @@ import java.util.List;
 public class EmbeddingProvider {
     private static final Logger LOGGER = LoggerFactory.getLogger("ai-player-embeddings");
     private static final Gson gson = new Gson();
-    private static final HttpClient httpClient = HttpClient.newHttpClient();
+    private static final HttpClient httpClient = net.shasankp000.ServiceLLMClients.SharedHttpClient.get();
 
     private final String baseUrl;
     private final String apiKey;
@@ -126,6 +126,7 @@ public class EmbeddingProvider {
         String endpoint = baseUrl + "/api/embeddings";
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(endpoint))
+                .timeout(java.time.Duration.ofSeconds(60))
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(requestJson.toString()))
                 .build();
@@ -202,10 +203,12 @@ public class EmbeddingProvider {
         contentObj.add("parts", partsArray);
         requestJson.add("content", contentObj);
 
-        String endpoint = baseUrl + "/v1beta/models/" + embeddingModel + ":embedContent?key=" + apiKey;
+        String endpoint = baseUrl + "/v1beta/models/" + embeddingModel + ":embedContent";
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(endpoint))
+                .timeout(java.time.Duration.ofSeconds(60))
                 .header("Content-Type", "application/json")
+                .header("x-goog-api-key", apiKey)
                 .POST(HttpRequest.BodyPublishers.ofString(requestJson.toString()))
                 .build();
 

@@ -16,7 +16,7 @@ public class GeminiModelFetcher implements ModelFetcher {
     private final HttpClient client;
 
     public GeminiModelFetcher() {
-        this.client = HttpClient.newHttpClient();
+        this.client = net.shasankp000.ServiceLLMClients.SharedHttpClient.get();
     }
 
     @Override
@@ -28,7 +28,9 @@ public class GeminiModelFetcher implements ModelFetcher {
 
         try {
             HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create("https://generativelanguage.googleapis.com/v1beta/models?key=" + apiKey))
+                    .uri(URI.create("https://generativelanguage.googleapis.com/v1beta/models"))
+                    .timeout(java.time.Duration.ofSeconds(15))
+                    .header("x-goog-api-key", apiKey)
                     .GET()
                     .build();
 

@@ -179,12 +179,28 @@ public class ManualConfig {
     }
 
     /**
-     * Saves the current configuration to the settings.json5 file.
+     * Saves the current configuration atomically to the settings.json5 file.
+     * Synchronized to prevent concurrent writes (e.g. from async updateModels()) from corrupting the file.
      */
-    public void save() {
+    public synchronized void save() {
         Gson gson = new GsonBuilder().setPrettyPrinting().create();
-        try (FileWriter writer = new FileWriter(FILE_PATH)) {
-            gson.toJson(this, writer);
+        java.nio.file.Path target = java.nio.file.Paths.get(FILE_PATH);
+        java.nio.file.Path parent = target.getParent();
+        try {
+            if (parent != null) {
+                java.nio.file.Files.createDirectories(parent);
+            }
+            java.nio.file.Path tmp = java.nio.file.Files.createTempFile(parent != null ? parent : java.nio.file.Paths.get("."), FILE_NAME + ".", ".tmp");
+            try (Writer writer = java.nio.file.Files.newBufferedWriter(tmp, java.nio.charset.StandardCharsets.UTF_8)) {
+                gson.toJson(this, writer);
+            }
+            try {
+                java.nio.file.Files.move(tmp, target,
+                        java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            } catch (java.nio.file.AtomicMoveNotSupportedException e) {
+                java.nio.file.Files.move(tmp, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            }
         } catch (IOException e) {
             LOGGER.error("Failed to save config file: {}", e.getMessage());
         }
@@ -214,6 +230,19 @@ public class ManualConfig {
             Gson gson = new Gson();
             Type type = new TypeToken<ManualConfig>(){}.getType();
             ManualConfig loadedConfig = gson.fromJson(reader, type);
+            if (loadedConfig == null) {
+                LOGGER.warn("Config file was empty. Using default config.");
+                return new ManualConfig();
+            }
+            if (loadedConfig.modelList == null) {
+                loadedConfig.modelList = new ArrayList<>();
+            }
+            if (loadedConfig.botGameProfile == null) {
+                loadedConfig.botGameProfile = new HashMap<>();
+            }
+            if (loadedConfig.llmMode == null) {
+                loadedConfig.llmMode = System.getProperty("aiplayer.llmMode", "custom");
+            }
             // After loading, ensure the model list is updated.
             String currentProvider = System.getProperty("aiplayer.llmMode", "custom");
             loadedConfig.checkAndUpdateProvider(currentProvider);
@@ -222,7 +251,7 @@ public class ManualConfig {
                 loadedConfig.botPersonaMap = new HashMap<>();
             }
             return loadedConfig;
-        } catch (IOException e) {
+        } catch (IOException | com.google.gson.JsonParseException e) {
             LOGGER.error("Failed to load config file. Using default config.", e);
             return new ManualConfig();
         }
