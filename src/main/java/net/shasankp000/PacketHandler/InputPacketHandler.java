@@ -25,8 +25,85 @@ import org.slf4j.LoggerFactory;
 public class InputPacketHandler {
 
     public static final Logger LOGGER = LoggerFactory.getLogger("ai-player");
-    private static int ticksRemaining = 0;
     private static Vec3 lastPosition = null;
+
+    private enum MoveMode { FORWARD, BACKWARD, STRAFE_LEFT, STRAFE_RIGHT }
+
+    private static final class ActiveMove {
+        int ticksRemaining;
+        final MoveMode mode;
+        final Direction.Axis axis;
+
+        ActiveMove(int ticksRemaining, MoveMode mode, Direction.Axis axis) {
+            this.ticksRemaining = ticksRemaining;
+            this.mode = mode;
+            this.axis = axis;
+        }
+    }
+
+    private static final java.util.Map<java.util.UUID, ActiveMove> ACTIVE_MOVES =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.concurrent.atomic.AtomicBoolean TICK_REGISTERED =
+            new java.util.concurrent.atomic.AtomicBoolean(false);
+
+    private static void ensureTickListenerRegistered() {
+        if (TICK_REGISTERED.compareAndSet(false, true)) {
+            ServerTickEvents.END_SERVER_TICK.register(InputPacketHandler::onServerTick);
+        }
+    }
+
+    private static void onServerTick(MinecraftServer server) {
+        if (ACTIVE_MOVES.isEmpty()) return;
+        java.util.Iterator<java.util.Map.Entry<java.util.UUID, ActiveMove>> it = ACTIVE_MOVES.entrySet().iterator();
+        while (it.hasNext()) {
+            java.util.Map.Entry<java.util.UUID, ActiveMove> entry = it.next();
+            ActiveMove move = entry.getValue();
+            if (move.ticksRemaining <= 0) {
+                it.remove();
+                continue;
+            }
+            ServerPlayer bot = server.getPlayerList().getPlayer(entry.getKey());
+            if (bot == null || !bot.isAlive()) {
+                it.remove();
+                continue;
+            }
+            Vec3 delta;
+            switch (move.mode) {
+                case FORWARD -> {
+                    Vec3 v = bot.getViewVector(1.0F).scale(0.1);
+                    delta = move.axis == Direction.Axis.X ? new Vec3(v.x, 0, 0) : new Vec3(0, 0, v.z);
+                }
+                case BACKWARD -> {
+                    Vec3 v = bot.getViewVector(1.0F).scale(-0.1);
+                    delta = move.axis == Direction.Axis.X ? new Vec3(v.x, 0, 0) : new Vec3(0, 0, v.z);
+                }
+                case STRAFE_LEFT -> {
+                    Vec3 v = bot.getViewVector(2.5F).scale(0.3);
+                    delta = move.axis == Direction.Axis.X ? new Vec3(0, 0, v.z) : new Vec3(v.x, 0, 0);
+                }
+                case STRAFE_RIGHT -> {
+                    Vec3 v = bot.getViewVector(2.5F).scale(-0.3);
+                    delta = move.axis == Direction.Axis.X ? new Vec3(0, 0, v.z) : new Vec3(v.x, 0, 0);
+                }
+                default -> delta = Vec3.ZERO;
+            }
+            bot.move(net.minecraft.world.entity.MoverType.SELF, delta);
+            move.ticksRemaining--;
+            if (move.ticksRemaining <= 0) {
+                it.remove();
+            }
+        }
+    }
+
+    private static void scheduleMove(ServerPlayer bot, MoveMode mode, int ticks) {
+        ensureTickListenerRegistered();
+        ACTIVE_MOVES.put(bot.getUUID(), new ActiveMove(ticks, mode, bot.getDirection().getAxis()));
+    }
+
+    public static void clearAll() {
+        ACTIVE_MOVES.clear();
+        lastPosition = null;
+    }
 
 
     public static class BotLookController {
@@ -243,60 +320,7 @@ public class InputPacketHandler {
 
 
         try {
-            ticksRemaining = 20; // Number of ticks to hold the key
-
-            Direction direction = bot.getDirection();
-            System.out.println(direction.getAxis().getName());
-
-            if(direction.getAxis().equals(Direction.Axis.X)) {
-
-
-                final ServerPlayer[] finalBot = {bot};
-                ServerTickEvents.END_SERVER_TICK.register(server1 -> {
-                    if (ticksRemaining > 0) {
-
-                        // Manually update the bot's position
-                        Vec3 forwardMovement = finalBot[0].getViewVector(1.0F).scale(0.1);
-                        finalBot[0].setPosRaw(finalBot[0].getX() + forwardMovement.x, finalBot[0].getY(), finalBot[0].getZ());
-                        System.out.println("Updating movement value for S key by 1");
-
-
-                        ticksRemaining--;
-
-                    }
-                });
-
-                if (ticksRemaining <= 0) {
-                    System.out.println("Current bot position: " + finalBot[0].position());
-                }
-
-
-            }
-
-            else if(direction.getAxis().equals(Direction.Axis.Z)) {
-
-                final ServerPlayer[] finalBot = {bot};
-                ServerTickEvents.END_SERVER_TICK.register(server1 -> {
-                    if (ticksRemaining > 0) {
-
-                        // Manually update the bot's position
-                        Vec3 forwardMovement = finalBot[0].getViewVector(1.0F).scale(0.1);
-                        finalBot[0].setPosRaw(finalBot[0].getX(), finalBot[0].getY(), finalBot[0].getZ() + forwardMovement.z);
-                        System.out.println("Updating movement value for S key by 1");
-
-
-                        ticksRemaining--;
-
-                    }
-                });
-
-                if (ticksRemaining <= 0) {
-                    System.out.println("Current bot position: " + finalBot[0].position());
-                }
-
-
-            }
-
+            scheduleMove(bot, MoveMode.FORWARD, 20);
             context.getSource().sendSystemMessage(Component.nullToEmpty("W key press action performed for bot: " + bot.getName().getString()));
         } catch (Exception e) {
             LOGGER.error("Caught exception while sending W key packet: {}", e.getMessage());
@@ -335,63 +359,8 @@ public class InputPacketHandler {
         System.out.println("Recorded current bot position as last pos: " + lastPosition);
 
         try {
-            ticksRemaining = 20; // Number of ticks to hold the key
-
-            Direction direction = bot.getDirection();
-            System.out.println(direction.getAxis().getName());
-
-            if(direction.getAxis().equals(Direction.Axis.X)) {
-
-
-                final ServerPlayer[] finalBot = {bot};
-                ServerTickEvents.END_SERVER_TICK.register(server1 -> {
-                    if (ticksRemaining > 0) {
-
-                        // Manually update the bot's position
-                        Vec3 forwardMovement = finalBot[0].getViewVector(1.0F).scale(-0.1);
-                        finalBot[0].setPosRaw(finalBot[0].getX() + forwardMovement.x, finalBot[0].getY(), finalBot[0].getZ());
-                        System.out.println("Updating movement value for S key by 1");
-
-
-                        ticksRemaining--;
-
-                    }
-                });
-
-                if (ticksRemaining <= 0) {
-                    System.out.println("Current bot position: " + finalBot[0].position());
-                }
-
-
-            }
-
-            else if(direction.getAxis().equals(Direction.Axis.Z)) {
-
-                final ServerPlayer[] finalBot = {bot};
-                ServerTickEvents.END_SERVER_TICK.register(server1 -> {
-                    if (ticksRemaining > 0) {
-
-                        // Manually update the bot's position
-                        Vec3 forwardMovement = finalBot[0].getViewVector(1.0F).scale(-0.1);
-                        finalBot[0].setPosRaw(finalBot[0].getX(), finalBot[0].getY(), finalBot[0].getZ() + forwardMovement.z);
-                        System.out.println("Updating movement value for S key by 1");
-
-
-                        ticksRemaining--;
-
-                    }
-                });
-
-                if (ticksRemaining <= 0) {
-                    System.out.println("Current bot position: " + finalBot[0].position());
-                }
-
-
-            }
-
-
+            scheduleMove(bot, MoveMode.BACKWARD, 20);
             context.getSource().sendSystemMessage(Component.nullToEmpty("S key press action performed for bot: " + bot.getName().getString()));
-
         } catch (Exception e) {
             LOGGER.error("Caught exception while sending S key packet: {}", e.getMessage());
         }
@@ -430,53 +399,8 @@ public class InputPacketHandler {
 
 
         try {
-            ticksRemaining = 20; // Number of ticks to hold the key
-
-            Direction direction = bot.getDirection();
-            System.out.println(direction.getAxis().getName());
-
-            final ServerPlayer[] finalBot = {bot};
-
-            if (direction.getAxis().equals(Direction.Axis.X)) {
-
-                ServerTickEvents.END_SERVER_TICK.register(server1 -> {
-                    if (ticksRemaining > 0) {
-                        // Manually update the bot's position
-                        Vec3 forwardMovement = finalBot[0].getViewVector(2.5F).scale(0.3);
-                        finalBot[0].setPosRaw(finalBot[0].getX(), finalBot[0].getY(), finalBot[0].getZ() + forwardMovement.z());
-                        System.out.println("Updating movement value for A key");
-
-                        ticksRemaining--;
-                    }
-                });
-
-                if (ticksRemaining <= 0) {
-                    System.out.println("Current bot position: " + finalBot[0].position());
-                }
-
-
-            }
-            else if (direction.getAxis().equals(Direction.Axis.Z)) {
-
-                ServerTickEvents.END_SERVER_TICK.register(server1 -> {
-                    if (ticksRemaining > 0) {
-                        // Manually update the bot's position
-                        Vec3 forwardMovement = finalBot[0].getViewVector(2.5F).scale(0.3);
-                        finalBot[0].setPosRaw(finalBot[0].getX() + forwardMovement.x(), finalBot[0].getY(), finalBot[0].getZ());
-                        System.out.println("Updating movement value for A key");
-
-                        ticksRemaining--;
-                    }
-                });
-
-                if (ticksRemaining <= 0) {
-                    System.out.println("Current bot position: " + finalBot[0].position());
-                }
-
-            }
-
+            scheduleMove(bot, MoveMode.STRAFE_LEFT, 20);
             context.getSource().sendSystemMessage(Component.nullToEmpty("A key press action performed for bot: " + bot.getName().getString()));
-
         } catch (Exception e) {
             LOGGER.error("Caught exception while sending A key packet: {}", e.getMessage());
         }
@@ -515,54 +439,8 @@ public class InputPacketHandler {
         System.out.println("Recorded current bot position as last pos: " + lastPosition);
 
         try {
-            ticksRemaining = 20; // Number of ticks to hold the key
-
-
-            Direction direction = bot.getDirection();
-            System.out.println(direction.getAxis().getName());
-
-            final ServerPlayer[] finalBot = {bot};
-
-            if (direction.getAxis().equals(Direction.Axis.X)) {
-
-                ServerTickEvents.END_SERVER_TICK.register(server1 -> {
-                    if (ticksRemaining > 0) {
-                        // Manually update the bot's position
-                        Vec3 forwardMovement = finalBot[0].getViewVector(2.5F).scale(-0.3);
-                        finalBot[0].setPosRaw(finalBot[0].getX(), finalBot[0].getY(), finalBot[0].getZ() + forwardMovement.z());
-                        System.out.println("Updating movement value for A key");
-
-                        ticksRemaining--;
-                    }
-                });
-
-                if (ticksRemaining <= 0) {
-                    System.out.println("Current bot position: " + finalBot[0].position());
-                }
-
-
-            }
-            else if (direction.getAxis().equals(Direction.Axis.Z)) {
-
-                ServerTickEvents.END_SERVER_TICK.register(server1 -> {
-                    if (ticksRemaining > 0) {
-                        // Manually update the bot's position
-                        Vec3 forwardMovement = finalBot[0].getViewVector(2.5F).scale(-0.3);
-                        finalBot[0].setPosRaw(finalBot[0].getX() + forwardMovement.x(), finalBot[0].getY(), finalBot[0].getZ());
-                        System.out.println("Updating movement value for A key");
-
-                        ticksRemaining--;
-                    }
-                });
-
-                if (ticksRemaining <= 0) {
-                    System.out.println("Current bot position: " + finalBot[0].position());
-                }
-
-            }
-
+            scheduleMove(bot, MoveMode.STRAFE_RIGHT, 20);
             context.getSource().sendSystemMessage(Component.nullToEmpty("D key press action performed for bot: " + bot.getName().getString()));
-
         } catch (Exception e) {
             LOGGER.error("Caught exception while sending D key packet: {}", e.getMessage());
         }
