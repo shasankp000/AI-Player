@@ -71,14 +71,6 @@ public class AIPlayer implements ModInitializer {
 
 		System.out.println("Using provider: " + llmProvider);
 
-		// Debug: Print ALL system properties to see what's available
-		System.out.println("=== ALL SYSTEM PROPERTIES ===");
-		System.getProperties().forEach((key, value) -> {
-			if (key.toString().contains("aiplayer") || key.toString().contains("llm")) {
-				System.out.println(key + " = " + value);
-			}
-		});
-		System.out.println("=== END DEBUG ===");
 
 
         // registering the packets on the global entrypoint to recognise them
@@ -87,6 +79,7 @@ public class AIPlayer implements ModInitializer {
 		PayloadTypeRegistry.clientboundPlay().register(OpenConfigPayload.ID, OpenConfigPayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(SaveAPIKeyPayload.ID, SaveAPIKeyPayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(SaveCustomProviderPayload.ID, SaveCustomProviderPayload.CODEC);
+		PayloadTypeRegistry.serverboundPlay().register(net.shasankp000.Network.BotChatPayload.ID, net.shasankp000.Network.BotChatPayload.CODEC);
 
 
 		modCommandRegistry.register();
@@ -129,6 +122,7 @@ public class AIPlayer implements ModInitializer {
 			configNetworkManager.registerServerModelNameSaveReceiver(server);
 			configNetworkManager.registerServerAPIKeySaveReceiver(server);
 			configNetworkManager.registerServerCustomProviderSaveReceiver(server);
+			configNetworkManager.registerServerBotChatReceiver(server);
 			serverInstance = server;
 			LOGGER.info("Server instance stored!");
 
@@ -140,7 +134,7 @@ public class AIPlayer implements ModInitializer {
 				modelManager.loadModel();
 				loadedBERTModelIntoMemory = true;
 				LOGGER.info("BERT model loaded into memory. It will stay in memory as long as any bot stays active in game.");
-			} catch (IOException | ModelException e) {
+			} catch (IOException | ModelException | RuntimeException e) {
 				LOGGER.error("BERT Model loading failed! {}", e.getMessage());
 			}
 
@@ -151,15 +145,24 @@ public class AIPlayer implements ModInitializer {
 			MiningTool.cancelAll(server, "Server stopped");
 			NavigationService.cancelAll(server, "Server stopped");
 			FoodConsumptionTool.reset();
+			net.shasankp000.PacketHandler.InputPacketHandler.clearAll();
+			net.shasankp000.Entity.RespawnHandler.clearAll();
+			net.shasankp000.ServiceLLMClients.Player2Client.clearActivePlayers();
+			net.shasankp000.Overlay.ThreatDebugManager.clear();
+			net.shasankp000.FilingSystem.EmbeddingClientFactory.clearCache();
+			net.shasankp000.ChatUtils.NLPProcessor.clearCachedModels();
 
 			AutoFaceEntity.onServerStopped(server);
 
 			// Gracefully shut down all autonomous goal engines
 			AutonomousManager.getInstance().stopAll();
 
+			// Unload LIDSNet & BERT native models
+			net.shasankp000.ChatUtils.LIDSNetModel.LIDSNetModelManager.unloadIfLoaded();
 			try {
 				if (modelManager.isModelLoaded() || loadedBERTModelIntoMemory) {
 					modelManager.unloadModel();
+					loadedBERTModelIntoMemory = false;
 					System.out.println("Unloaded BERT Model from memory");
 				}
 				else {
@@ -170,6 +173,9 @@ public class AIPlayer implements ModInitializer {
 				LOGGER.error("BERT Model unloading failed!", e);
 			}
 
+			if (serverInstance == server) {
+				serverInstance = null;
+			}
 		});
 
         ServerLivingEntityEvents.AFTER_DEATH.register((entity, damageSource) -> {
@@ -198,7 +204,7 @@ public class AIPlayer implements ModInitializer {
 
 		ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) -> {
 			// Check if the respawned player is the bot
-			if (oldPlayer instanceof ServerPlayer && newPlayer instanceof ServerPlayer && oldPlayer.getName().getString().equals(newPlayer.getName().getString())) {
+			if (newPlayer instanceof ServerPlayer respawned && net.shasankp000.PlayerUtils.PlayerRetaliationTracker.isBotPlayer(respawned)) {
 				System.out.println("Bot has respawned. Updating state...");
 				BotEventHandler.hasRespawned = true;
 				BotEventHandler.botSpawnCount++;
@@ -206,18 +212,7 @@ public class AIPlayer implements ModInitializer {
 			}
 		});
 
-		// Player retaliation tracking - track hits on bot players
-		ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) -> {
-			// Check if the damaged entity is a bot player
-			if (entity instanceof ServerPlayer bot) {
-				// Check if damage source is another player
-				if (source.getEntity() instanceof net.minecraft.world.entity.player.Player attacker) {
-					// Record the hit for retaliation tracking
-					net.shasankp000.PlayerUtils.PlayerRetaliationTracker.recordPlayerHit(bot, attacker);
-				}
-			}
-			return true; // Allow damage to proceed
-		});
+		// Player retaliation hits are recorded by PlayerDamageMixin (single source, bot-only).
 
 	}
 

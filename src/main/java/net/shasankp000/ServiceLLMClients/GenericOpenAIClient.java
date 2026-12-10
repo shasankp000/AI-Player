@@ -49,7 +49,7 @@ public class GenericOpenAIClient implements LLMClient {
         this.preferredEndpoint = API_PREFERENCES.getOrDefault(
                 this.preferenceKey,
                 configuredEndpoint != null ? configuredEndpoint : ApiEndpoint.CHAT_COMPLETIONS);
-        this.client = HttpClient.newHttpClient();
+        this.client = net.shasankp000.ServiceLLMClients.SharedHttpClient.get();
     }
 
     private static ApiEndpoint detectConfiguredEndpoint(String baseUrl) {

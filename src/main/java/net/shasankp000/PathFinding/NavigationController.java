@@ -33,6 +33,8 @@ public final class NavigationController {
                 && horizontal <= 1.15 && waypoint.jumpReady) jump = JumpCommand.ONCE;
         else if (waypoint.movement == MovementType.SWIM
                 && waypoint.target.y > observation.position.y + 0.2) jump = JumpCommand.CONTINUOUS;
+        else if (waypoint.movement == MovementType.EXIT_WATER
+                && waypoint.target.y > observation.position.y + 0.1) jump = JumpCommand.CONTINUOUS;
         return new Command(yaw, pitch, 1.0F, 0.0F, sprint, jump);
     }
 

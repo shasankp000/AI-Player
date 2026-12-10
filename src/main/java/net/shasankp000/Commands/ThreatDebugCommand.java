@@ -17,7 +17,7 @@ public class ThreatDebugCommand {
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(
             Commands.literal("threatdebug")
-                .requires(source -> true)
+                .requires(net.shasankp000.Network.configNetworkManager::canUseBotCommands)
                 .executes(ThreatDebugCommand::toggleDebug)
                 .then(Commands.literal("on")
                     .executes(ctx -> setDebug(ctx, true)))

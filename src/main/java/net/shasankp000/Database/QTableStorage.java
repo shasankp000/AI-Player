@@ -67,8 +67,9 @@ public class QTableStorage {
             Files.createDirectories(Paths.get(fallbackDirs[0]));
             return fallbackDirs[0];
         } catch (Exception e) {
-            LOGGER.error("Failed to create primary directory, using temp: {}", e.getMessage());
-            return System.getProperty("java.io.tmpdir") + File.separator + "qtable_storage";
+            // Never fall back to a shared temp directory: it is writable by other local users.
+            LOGGER.error("Failed to create primary Q-table directory: {}", e.getMessage());
+            return fallbackDirs[0];
         }
     }
 
@@ -181,7 +182,7 @@ public class QTableStorage {
             return null;
         }
 
-        try (ObjectInputStream ois = new ObjectInputStream(new FileInputStream(file))) {
+        try (ObjectInputStream ois = SafeObjectInput.open(new FileInputStream(file))) {
             State lastKnownState = (State) ois.readObject();
             System.out.println("lastKnownState loaded from " + filePath);
             return lastKnownState;
@@ -219,7 +220,7 @@ public class QTableStorage {
      * @throws ClassNotFoundException If the class for the serialized object cannot be found.
      */
     public static QTable load(String filePath) throws IOException, ClassNotFoundException {
-        try (ObjectInputStream ois = new ObjectInputStream(new FileInputStream(filePath))) {
+        try (ObjectInputStream ois = SafeObjectInput.open(new FileInputStream(filePath))) {
             QTable loadedQTable = (QTable) ois.readObject();
             LOGGER.info("✅ Q-table loaded successfully from: {}", filePath);
             return loadedQTable;

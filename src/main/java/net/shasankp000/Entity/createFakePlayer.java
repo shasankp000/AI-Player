@@ -70,23 +70,17 @@ public class createFakePlayer extends ServerPlayer {
 
             System.out.println("Existing Bot Profiles: " + existingBotProfile);
 
-            if (!existingBotProfile.containsKey(username) || existingBotProfile.isEmpty()) {
+            if (existingBotProfile == null || !existingBotProfile.containsKey(username)) {
                 gameProfile = new GameProfile(UUID.randomUUID(), username);
-                HashMap<String, String> botProfile = new HashMap<>();
-                botProfile.put(gameProfile.name(), gameProfile.id().toString());
+                Map<String, String> updatedProfiles = existingBotProfile != null
+                        ? new HashMap<>(existingBotProfile)
+                        : new HashMap<>();
+                updatedProfiles.put(gameProfile.name(), gameProfile.id().toString());
 
                 System.out.println("New GameProfile: " + gameProfile);
 
                 try {
-                    AIPlayer.CONFIG.setBotGameProfile(botProfile);
-
-                    // Save the data to config as strings
-                    Map<String, String> currentBotProfile = new HashMap<>();
-                    for (Map.Entry<String, String> entry : botProfile.entrySet()) {
-                        currentBotProfile.put(entry.getKey(), entry.getValue());
-                    }
-
-                    AIPlayer.CONFIG.setBotGameProfile(currentBotProfile);
+                    AIPlayer.CONFIG.setBotGameProfile(updatedProfiles);
                     AIPlayer.CONFIG.save();
                     System.out.println("Saved data to config");
 
@@ -107,7 +101,8 @@ public class createFakePlayer extends ServerPlayer {
             GameProfile finalGP = gameProfile;
             fetchGameProfile(gameProfile.name()).thenAccept(p -> {
                 GameProfile current = p.orElse(finalGP);
-                spawnFake(server, worldIn, current, pos, yaw, pitch, gamemode, flying, dimensionId);
+                // Always spawn the fake player on the server main thread.
+                server.execute(() -> spawnFake(server, worldIn, current, pos, yaw, pitch, gamemode, flying, dimensionId));
             });
         }
 
@@ -136,20 +131,30 @@ public class createFakePlayer extends ServerPlayer {
     private static CompletableFuture<Optional<GameProfile>> fetchGameProfile(final String name) {
         return CompletableFuture.supplyAsync(() -> {
             try {
-                URL url = URI.create("https://api.mojang.com/users/profiles/minecraft/" + name).toURL();
+                String encodedName = java.net.URLEncoder.encode(name, java.nio.charset.StandardCharsets.UTF_8);
+                URL url = URI.create("https://api.mojang.com/users/profiles/minecraft/" + encodedName).toURL();
                 HttpURLConnection connection = (HttpURLConnection) url.openConnection();
                 connection.setRequestMethod("GET");
+                connection.setConnectTimeout(5_000);
+                connection.setReadTimeout(10_000);
 
                 if (connection.getResponseCode() == 200) {
                     LOGGER.info("Found player {} on mojang's server", name);
-                    try (InputStreamReader reader = new InputStreamReader(connection.getInputStream())) {
-                        GameProfile profile = new Gson().fromJson(reader, GameProfile.class);
-                        return Optional.ofNullable(profile);
+                    try (InputStreamReader reader = new InputStreamReader(connection.getInputStream(), java.nio.charset.StandardCharsets.UTF_8)) {
+                        com.google.gson.JsonObject obj = com.google.gson.JsonParser.parseReader(reader).getAsJsonObject();
+                        if (obj.has("id") && obj.has("name")) {
+                            String rawId = obj.get("id").getAsString().replace("-", "");
+                            if (rawId.length() == 32) {
+                                String dashed = rawId.replaceFirst(
+                                        "(\\p{XDigit}{8})(\\p{XDigit}{4})(\\p{XDigit}{4})(\\p{XDigit}{4})(\\p{XDigit}{12})",
+                                        "$1-$2-$3-$4-$5");
+                                return Optional.of(new GameProfile(UUID.fromString(dashed), obj.get("name").getAsString()));
+                            }
+                        }
                     }
                 }
             } catch (Exception e) {
-                LOGGER.error("Player {} was not found on mojang's servers. {}", name, e.getMessage());
-                throw new RuntimeException(e);
+                LOGGER.warn("Player {} could not be resolved from Mojang API ({}); falling back to offline profile.", name, e.getMessage());
             }
             return Optional.empty();
         });

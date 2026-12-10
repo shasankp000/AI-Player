@@ -33,7 +33,14 @@ public class BlockPlacementTool {
      * @return CompletableFuture with result message
      */
     public static CompletableFuture<String> placeBlock(ServerPlayer bot, BlockPos targetPos, String blockType) {
-        return CompletableFuture.supplyAsync(() -> {
+        CompletableFuture<String> result = new CompletableFuture<>();
+        net.minecraft.server.MinecraftServer server = bot != null && bot.level() != null ? bot.level().getServer() : null;
+        if (server == null) {
+            result.complete("❌ Server unavailable for block placement.");
+            return result;
+        }
+        // Always execute world and inventory mutations on the server main thread.
+        server.execute(() -> {
             try {
                 // Step 1: Normalize block type (add minecraft: prefix if missing)
                 String normalizedBlockType = normalizeBlockType(blockType);
@@ -46,7 +53,8 @@ public class BlockPlacementTool {
                     String error = String.format("❌ Too far from target position! Distance: %.2f blocks (max: %.2f)",
                             distance, MAX_PLACEMENT_DISTANCE);
                     LOGGER.warn(error);
-                    return error;
+                    result.complete(error);
+                    return;
                 }
 
                 // Step 3: Find the block item in inventory
@@ -54,7 +62,8 @@ public class BlockPlacementTool {
                 if (blockItem == null || blockItem.isEmpty()) {
                     String error = "❌ Block not found in inventory: " + normalizedBlockType;
                     LOGGER.warn(error);
-                    return error;
+                    result.complete(error);
+                    return;
                 }
 
                 // Step 4: Switch to the block in hotbar (or move it to hotbar)
@@ -62,7 +71,8 @@ public class BlockPlacementTool {
                 if (hotbarSlot == -1) {
                     String error = "❌ Could not move block to hotbar: " + normalizedBlockType;
                     LOGGER.warn(error);
-                    return error;
+                    result.complete(error);
+                    return;
                 }
 
                 // Switch to that hotbar slot
@@ -75,7 +85,8 @@ public class BlockPlacementTool {
                 if (!targetState.isAir() && !targetState.canBeReplaced()) {
                     String error = "❌ Target position is already occupied by: " + targetState.getBlock().getName().getString();
                     LOGGER.warn(error);
-                    return error;
+                    result.complete(error);
+                    return;
                 }
 
                 // Step 6: Find a suitable face to place against
@@ -83,7 +94,8 @@ public class BlockPlacementTool {
                 if (placementDirection == null) {
                     String error = "❌ No suitable surface found to place block against at " + targetPos;
                     LOGGER.warn(error);
-                    return error;
+                    result.complete(error);
+                    return;
                 }
 
                 BlockPos adjacentPos = targetPos.relative(placementDirection);
@@ -91,16 +103,17 @@ public class BlockPlacementTool {
                 // Step 7: Look at the target position
                 LookController.faceBlock(bot, adjacentPos);
 
-                // Step 8: Perform block placement
+                // Step 8: Perform block placement (face on adjacentPos pointing back toward targetPos)
+                Direction clickFace = placementDirection.getOpposite();
                 Vec3 hitVec = Vec3.atCenterOf(adjacentPos).add(
-                        placementDirection.getStepX() * 0.5,
-                        placementDirection.getStepY() * 0.5,
-                        placementDirection.getStepZ() * 0.5
+                        clickFace.getStepX() * 0.5,
+                        clickFace.getStepY() * 0.5,
+                        clickFace.getStepZ() * 0.5
                 );
 
                 BlockHitResult hitResult = new BlockHitResult(
                         hitVec,
-                        placementDirection.getOpposite(),
+                        clickFace,
                         adjacentPos,
                         false
                 );
@@ -116,24 +129,25 @@ public class BlockPlacementTool {
                         String success = String.format("✅ Successfully placed %s at x:%d y:%d z:%d",
                                 normalizedBlockType, targetPos.getX(), targetPos.getY(), targetPos.getZ());
                         LOGGER.info(success);
-                        return success;
+                        result.complete(success);
                     } else {
                         String error = "⚠️ Block placement appeared to succeed but block is not present at target position";
                         LOGGER.warn(error);
-                        return error;
+                        result.complete(error);
                     }
                 } else {
                     String error = "❌ Selected item is not a valid block item";
                     LOGGER.error(error);
-                    return error;
+                    result.complete(error);
                 }
 
             } catch (Exception e) {
                 String error = "❌ Failed to place block: " + e.getMessage();
                 LOGGER.error(error, e);
-                return error;
+                result.complete(error);
             }
         });
+        return result;
     }
 
     /**
@@ -223,10 +237,11 @@ public class BlockPlacementTool {
             LOGGER.info("No empty hotbar slot found, using slot 8 as fallback");
         }
 
-        // Move the stack from inventory to hotbar
-        ItemStack stackToMove = bot.getInventory().getItem(inventorySlot);
-        bot.getInventory().setItem(emptyHotbarSlot, stackToMove.copy());
-        bot.getInventory().setItem(inventorySlot, ItemStack.EMPTY);
+        // Swap the stack from main inventory into the hotbar slot (never discard an existing hotbar item)
+        ItemStack stackToMove = bot.getInventory().getItem(inventorySlot).copy();
+        ItemStack existingHotbarStack = bot.getInventory().getItem(emptyHotbarSlot).copy();
+        bot.getInventory().setItem(emptyHotbarSlot, stackToMove);
+        bot.getInventory().setItem(inventorySlot, existingHotbarStack);
 
         LOGGER.info("Moved {} from inventory slot {} to hotbar slot {}", blockType, inventorySlot, emptyHotbarSlot);
         return emptyHotbarSlot;

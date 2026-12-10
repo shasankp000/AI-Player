@@ -177,13 +177,11 @@ public class LauncherEnvironment {
      */
     public static String[] getFallbackDirectories(String subDirectory) {
         String userHome = System.getProperty("user.home");
-        String tempDir = System.getProperty("java.io.tmpdir");
-
+        // The shared temp directory is intentionally NOT used: other local users could plant files there.
         return new String[] {
                 getStorageDirectory(subDirectory), // Primary
                 userHome + File.separator + ".minecraft" + File.separator + subDirectory, // Fallback 1
-                userHome + File.separator + "minecraft_data" + File.separator + subDirectory, // Fallback 2
-                tempDir + File.separator + "minecraft_ai_player" + File.separator + subDirectory // Last resort
+                userHome + File.separator + "minecraft_data" + File.separator + subDirectory // Fallback 2
         };
     }
 }

@@ -1162,6 +1162,8 @@ public class FunctionCallerV2 {
         String systemPrompt = FunctionCallerV2.buildPrompt(toolBuilder());
         final int maxRetries = 3;
         int retryCount = 0;
+        int totalReplans = 0; // never reset: hard cap on paid LLM re-plans
+        final int maxTotalReplans = 5;
 
         while (!pipelineStack.isEmpty()) {
             JsonObject step = pipelineStack.pop();
@@ -1219,6 +1221,10 @@ public class FunctionCallerV2 {
 
                     if (llmResponseObj.has("pipeline")) {
                         logger.info("LLM provided NEW pipeline. Rebuilding stack.");
+                        if (++totalReplans > maxTotalReplans) {
+                            logger.error("❌ Total re-plan limit ({}) reached. Aborting pipeline.", maxTotalReplans);
+                            break;
+                        }
                         retryCount = 0;
                         JsonArray newPipeline = llmResponseObj.getAsJsonArray("pipeline");
                         pipelineStack.clear();
@@ -1309,6 +1315,10 @@ public class FunctionCallerV2 {
 
                     if (llmResponseObj.has("pipeline")) {
                         logger.info("LLM provided NEW pipeline. Rebuilding stack.");
+                        if (++totalReplans > maxTotalReplans) {
+                            logger.error("❌ Total re-plan limit ({}) reached. Aborting pipeline.", maxTotalReplans);
+                            break;
+                        }
                         retryCount = 0;
                         JsonArray newPipeline = llmResponseObj.getAsJsonArray("pipeline");
                         pipelineStack.clear();
@@ -1355,6 +1365,8 @@ public class FunctionCallerV2 {
         String systemPrompt = FunctionCallerV2.buildPrompt(toolBuilder());
         final int maxRetries = 3;
         int retryCount = 0;
+        int totalReplans = 0; // never reset: hard cap on paid LLM re-plans
+        final int maxTotalReplans = 5;
 
         while (!pipelineStack.isEmpty()) {
             JsonObject step = pipelineStack.pop();
@@ -1400,6 +1412,10 @@ public class FunctionCallerV2 {
 
                     if (llmResponseObj.has("pipeline")) {
                         logger.info("LLM provided NEW pipeline. Rebuilding stack.");
+                        if (++totalReplans > maxTotalReplans) {
+                            logger.error("❌ Total re-plan limit ({}) reached. Aborting pipeline.", maxTotalReplans);
+                            break;
+                        }
                         retryCount = 0;
                         JsonArray newPipeline = llmResponseObj.getAsJsonArray("pipeline");
                         pipelineStack.clear();
@@ -1482,6 +1498,10 @@ public class FunctionCallerV2 {
 
                     if (llmResponseObj.has("pipeline")) {
                         logger.info("LLM provided NEW pipeline. Rebuilding stack.");
+                        if (++totalReplans > maxTotalReplans) {
+                            logger.error("❌ Total re-plan limit ({}) reached. Aborting pipeline.", maxTotalReplans);
+                            break;
+                        }
                         retryCount = 0;
                         JsonArray newPipeline = llmResponseObj.getAsJsonArray("pipeline");
                         pipelineStack.clear();

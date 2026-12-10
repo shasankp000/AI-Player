@@ -28,6 +28,7 @@ public class SQLiteDB {
         // Configure SQLite to allow extensions
         SQLiteConfig config = new SQLiteConfig();
         config.enableLoadExtension(true);
+        config.setBusyTimeout(5000);
 
         try (Connection conn = DriverManager.getConnection(DB_URL, config.toProperties())) {
             Path extPath = VectorExtensionHelper.ensureSqliteVecPresent();
@@ -69,7 +70,7 @@ public class SQLiteDB {
         """;
 
         SQLiteConfig config = new SQLiteConfig();
-        config.enableLoadExtension(true);
+        config.setBusyTimeout(5000); // wait instead of failing with SQLITE_BUSY on concurrent writes
 
         try (Connection conn = DriverManager.getConnection(DB_URL, config.toProperties());
              PreparedStatement pstmt = conn.prepareStatement(sql)) {
@@ -88,6 +89,10 @@ public class SQLiteDB {
     }
 
     public static List<Memory> findRelevantMemories(List<Double> queryEmbedding, String typeFilter, int topK) {
+        if (queryEmbedding == null || queryEmbedding.isEmpty()) {
+            logger.warn("Query embedding is null or empty; skipping memory search");
+            return new ArrayList<>();
+        }
         logger.info("Query embedding size: {}", queryEmbedding.size());
 
 
@@ -102,7 +107,7 @@ public class SQLiteDB {
         """;
 
         SQLiteConfig config = new SQLiteConfig();
-        config.enableLoadExtension(true);
+        config.setBusyTimeout(5000);
 
         try (Connection conn = DriverManager.getConnection(DB_URL, config.toProperties())) {
 

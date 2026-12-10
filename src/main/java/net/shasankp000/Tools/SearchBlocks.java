@@ -20,8 +20,8 @@ import net.minecraft.world.level.block.state.BlockState;
 public class SearchBlocks {
     private static final Logger LOGGER = LoggerFactory.getLogger("search-blocks");
 
-    // Cache of already searched positions to avoid re-scanning
-    private static final Map<UUID, Set<BlockPos>> searchedPositions = new ConcurrentHashMap<>();
+    // Cache of already searched positions keyed by bot + dimension + block type
+    private static final Map<String, Set<BlockPos>> searchedPositions = new ConcurrentHashMap<>();
 
     // Thread pool for parallel searching
     private static final ExecutorService searchExecutor = Executors.newFixedThreadPool(
@@ -69,10 +69,6 @@ public class SearchBlocks {
         BlockPos botPos = bot.blockPosition();
         UUID botId = bot.getUUID();
 
-        // Initialize search cache for this bot if needed
-        searchedPositions.putIfAbsent(botId, ConcurrentHashMap.newKeySet());
-        Set<BlockPos> searched = searchedPositions.get(botId);
-
         // Normalize block type
         String normalizedBlockType = normalizeBlockType(blockType);
         Block targetBlock = getBlockFromIdentifier(normalizedBlockType);
@@ -81,6 +77,10 @@ public class SearchBlocks {
             LOGGER.error("Unknown block type: {}", normalizedBlockType);
             return null;
         }
+
+        // Initialize search cache for this bot + dimension + block type
+        String cacheKey = botId + "|" + world.dimension().identifier() + "|" + normalizedBlockType;
+        Set<BlockPos> searched = searchedPositions.computeIfAbsent(cacheKey, k -> ConcurrentHashMap.newKeySet());
 
         LOGGER.info("Searching for {} within radius {}-{} blocks from {}",
             normalizedBlockType, initialRadius, maxRadius, botPos);
@@ -155,8 +155,15 @@ public class SearchBlocks {
 
             CompletableFuture<BlockPos> future = CompletableFuture.supplyAsync(() -> {
                 for (BlockPos pos : chunk) {
+                    if (Thread.currentThread().isInterrupted()) {
+                        return null;
+                    }
                     alreadySearched.add(pos); // Mark as searched
 
+                    // Never touch unloaded chunks from a worker thread (would deadlock the server main thread).
+                    if (!world.isLoaded(pos)) {
+                        continue;
+                    }
                     BlockState state = world.getBlockState(pos);
                     if (state.getBlock() == targetBlock) {
                         return pos; // Found it!
@@ -234,6 +241,10 @@ public class SearchBlocks {
     private static Block getBlockFromIdentifier(String blockId) {
         try {
             Identifier id = Identifier.parse(blockId);
+            if (!BuiltInRegistries.BLOCK.containsKey(id)) {
+                LOGGER.warn("Block identifier not found in registry: {}", blockId);
+                return null;
+            }
             return BuiltInRegistries.BLOCK.getValue(id);
         } catch (Exception e) {
             LOGGER.error("Failed to parse block identifier: {}", blockId, e);
@@ -245,7 +256,9 @@ public class SearchBlocks {
      * Clear search cache for a specific bot.
      */
     public static void clearCache(UUID botId) {
-        searchedPositions.remove(botId);
+        if (botId == null) return;
+        String prefix = botId + "|";
+        searchedPositions.keySet().removeIf(key -> key.startsWith(prefix));
         LOGGER.debug("Cleared search cache for bot: {}", botId);
     }
 

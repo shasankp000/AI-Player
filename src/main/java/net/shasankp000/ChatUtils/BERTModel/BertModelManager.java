@@ -12,19 +12,20 @@ import net.fabricmc.loader.api.FabricLoader;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.concurrent.locks.ReentrantReadWriteLock;
+import java.util.concurrent.locks.ReentrantLock;
 
 public class BertModelManager {
 
     private static BertModelManager instance;
 
-    // Thread-safe locks for concurrent access
-    private final ReentrantReadWriteLock lock = new ReentrantReadWriteLock();
+    // Single exclusive lock: DJL Predictor is not thread-safe, so load/predict/unload must not overlap.
+    private final ReentrantLock lock = new ReentrantLock();
 
     private ZooModel<String, Classifications> bertModel;
     private Predictor<String, Classifications> predictor;
-    private boolean isModelLoaded = false;
-    private volatile boolean isLoadingInProgress = false;  // Add this flag
+    private BertTranslator translator;
+    private volatile boolean isModelLoaded = false;
+    private volatile boolean isLoadingInProgress = false;
 
     private BertModelManager() {}
 
@@ -44,65 +45,77 @@ public class BertModelManager {
      * The model stays in memory until explicitly unloaded.
      */
     public void loadModel() throws IOException, ModelException, MalformedModelException {
-        // Quick check without locking
         if (isModelLoaded) {
             return;
         }
 
-        lock.writeLock().lock();
+        lock.lock();
         try {
-            // Double-check with lock
-            if (isModelLoaded || isLoadingInProgress) {
-                return;
-            }
+            loadModelLocked();
+        } finally {
+            lock.unlock();
+        }
+    }
 
-            isLoadingInProgress = true;
+    private void loadModelLocked() throws IOException, ModelException {
+        if (isModelLoaded || isLoadingInProgress) {
+            return;
+        }
 
-
+        isLoadingInProgress = true;
+        BertTranslator newTranslator = null;
+        ZooModel<String, Classifications> newModel = null;
+        Predictor<String, Classifications> newPredictor = null;
+        try {
             Path configDir = FabricLoader.getInstance().getConfigDir();
             Path modelDir = configDir.resolve("ai-player/NLPModels");
             Path torchModelDir = modelDir.resolve("distilbert-finetuned-intent-torchscript/");
 
-            // Create the translator with your class labels
-            BertTranslator translator = new BertTranslator(
+            newTranslator = new BertTranslator(
                     List.of("ASK_INFORMATION", "GENERAL_CONVERSATION", "REQUEST_ACTION")
             );
 
             Criteria<String, Classifications> criteria = Criteria.builder()
                     .setTypes(String.class, Classifications.class)
                     .optModelPath(torchModelDir)
-                    .optEngine("PyTorch") // PyTorch, not "Pytorch"
-                    .optTranslator(translator)
+                    .optEngine("PyTorch")
+                    .optTranslator(newTranslator)
                     .optProgress(new ProgressBar())
                     .build();
 
-            bertModel = criteria.loadModel();
-            predictor = bertModel.newPredictor();
+            newModel = criteria.loadModel();
+            newPredictor = newModel.newPredictor();
+            newTranslator.prepare(newModel.getNDManager(), newModel);
 
-            // Initialize the translator with the model
-            translator.prepare(bertModel.getNDManager(), bertModel);
-
-            isModelLoaded = true;
+            this.translator = newTranslator;
+            this.bertModel = newModel;
+            this.predictor = newPredictor;
+            this.isModelLoaded = true;
             System.out.println("Model loaded successfully and ready for inference.");
-
+        } catch (IOException | ModelException e) {
+            closeQuietly(newPredictor, newModel, newTranslator);
+            throw e;
         } catch (Exception e) {
-            throw new RuntimeException(e);
+            closeQuietly(newPredictor, newModel, newTranslator);
+            throw new IOException("Failed to load BERT model", e);
         } finally {
             isLoadingInProgress = false;
-            lock.writeLock().unlock();
         }
+    }
+
+    private static void closeQuietly(Predictor<String, Classifications> p,
+                                     ZooModel<String, Classifications> m,
+                                     BertTranslator t) {
+        try { if (p != null) p.close(); } catch (Exception ignored) {}
+        try { if (m != null) m.close(); } catch (Exception ignored) {}
+        try { if (t != null) t.close(); } catch (Exception ignored) {}
     }
 
     /**
      * Check if the model is currently loaded in memory
      */
     public boolean isModelLoaded() {
-        lock.readLock().lock();
-        try {
-            return isModelLoaded;
-        } finally {
-            lock.readLock().unlock();
-        }
+        return isModelLoaded;
     }
 
     /**
@@ -117,16 +130,14 @@ public class BertModelManager {
      * Automatically loads the model if not already loaded.
      */
     public Predictor<String, Classifications> getPredictor() throws IOException, ModelException, MalformedModelException {
-        lock.readLock().lock();
+        lock.lock();
         try {
             if (!isModelLoaded) {
-                lock.readLock().unlock();
-                loadModel(); // This will acquire write lock
-                lock.readLock().lock();
+                loadModelLocked();
             }
             return predictor;
         } finally {
-            lock.readLock().unlock();
+            lock.unlock();
         }
     }
 
@@ -134,16 +145,14 @@ public class BertModelManager {
      * Make a prediction using the loaded model
      */
     public Classifications predict(String text) throws Exception {
-        lock.readLock().lock();
+        lock.lock();
         try {
             if (!isModelLoaded) {
-                lock.readLock().unlock();
-                loadModel(); // This will acquire write lock
-                lock.readLock().lock();
+                loadModelLocked();
             }
             return predictor.predict(text);
         } finally {
-            lock.readLock().unlock();
+            lock.unlock();
         }
     }
 
@@ -182,7 +191,7 @@ public class BertModelManager {
      * Call this when you're completely done with all NLP tasks.
      */
     public void unloadModel() throws IOException {
-        lock.writeLock().lock();
+        lock.lock();
         try {
             if (!isModelLoaded) {
                 System.out.println("Model is not loaded.");
@@ -196,20 +205,21 @@ public class BertModelManager {
                 predictor = null;
             }
 
+            if (translator != null) {
+                translator.close();
+                translator = null;
+            }
+
             if (bertModel != null) {
                 bertModel.close();
                 bertModel = null;
             }
 
             isModelLoaded = false;
-
-            // Suggest garbage collection (JVM will decide)
-            System.gc();
-
             System.out.println("Model unloaded successfully.");
 
         } finally {
-            lock.writeLock().unlock();
+            lock.unlock();
         }
     }
 

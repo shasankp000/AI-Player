@@ -188,6 +188,8 @@ public class BotEventHandler {
         List<StateActions.Action> candidates = rlAgentHook.suggestPotentialActions(state);
         Map<StateActions.Action, Double> allRisks = rlAgentHook.calculateRisk(state, candidates, candidateBot);
         Map<StateActions.Action, Double> risks = new EnumMap<>(StateActions.Action.class);
+        risks.put(StateActions.Action.SLEEP,
+                allRisks.getOrDefault(StateActions.Action.SLEEP, 0.0));
         risks.put(StateActions.Action.USE_ITEM,
                 allRisks.getOrDefault(StateActions.Action.USE_ITEM, 0.0));
         risks.put(StateActions.Action.STAY,
@@ -792,18 +794,15 @@ public class BotEventHandler {
                         .toList();
 
                 if (!hostileEntities.isEmpty()) {
-                    // Gather state information
+                    // Gather state information and compute risks for Play mode
                     State currentState = createInitialState(bot);
-
-//                double riskAppetite = currentState.getRiskAppetite();
-//
-                    Map<StateActions.Action, Double> riskMap = currentState.getRiskMap();
-
-
+                    List<StateActions.Action> potentialActions = rlAgentHook.suggestPotentialActions(currentState);
+                    Map<StateActions.Action, Double> riskMap = rlAgentHook.calculateRisk(currentState, potentialActions, bot);
+                    currentState.setRiskMap(riskMap);
+                    BotEventHandler.currentState = currentState;
 
                     // Choose action
                     StateActions.Action chosenAction = rlAgentHook.chooseActionPlayMode(currentState, qTable, riskMap, "detectAndReactPlayMode", transitionHistory);
-
 
                     // Log chosen action for debugging
                     System.out.println("Play Mode - Chosen action: " + chosenAction);
@@ -811,23 +810,25 @@ public class BotEventHandler {
                     // Execute action
                     executeAction(chosenAction, botSource);
                 }
-                else if (DangerZoneDetector.detectDangerZone(bot, 10, 10, 10) <= 5.0 && DangerZoneDetector.detectDangerZone(bot, 10, 10, 10) > 0.0) {
+                else {
+                    double dangerDist = DangerZoneDetector.detectDangerZone(bot, 10, 10, 10);
+                    if (dangerDist <= 5.0 && dangerDist > 0.0) {
+                        // Gather state information and compute risks for Play mode
+                        State currentState = createInitialState(bot);
+                        List<StateActions.Action> potentialActions = rlAgentHook.suggestPotentialActions(currentState);
+                        Map<StateActions.Action, Double> riskMap = rlAgentHook.calculateRisk(currentState, potentialActions, bot);
+                        currentState.setRiskMap(riskMap);
+                        BotEventHandler.currentState = currentState;
 
-                    // Gather state information
-                    State currentState = createInitialState(bot);
+                        // Choose action
+                        StateActions.Action chosenAction = rlAgentHook.chooseActionPlayMode(currentState, qTable, riskMap, "detectAndReactPlayMode", transitionHistory);
 
-                    Map<StateActions.Action, Double> riskMap = currentState.getRiskMap();
+                        // Log chosen action for debugging
+                        System.out.println("Play Mode - Chosen action: " + chosenAction);
 
-
-                    // Choose action
-                    StateActions.Action chosenAction = rlAgentHook.chooseActionPlayMode(currentState, qTable, riskMap, "detectAndReactPlayMode", transitionHistory);
-
-
-                    // Log chosen action for debugging
-                    System.out.println("Play Mode - Chosen action: " + chosenAction);
-
-                    // Execute action
-                    executeAction(chosenAction, botSource);
+                        // Execute action
+                        executeAction(chosenAction, botSource);
+                    }
                 }
 
 
