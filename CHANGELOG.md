@@ -41,7 +41,7 @@ A comprehensive three-phase hardening, threading, and bug-fix pass covering secu
 - **Inventory, Mining, Search & Trade:** Prevented item deletion in `BlockPlacementTool` (hotbar slot 8 swap) and `armorUtils` (returning replaced armor); keyed `SearchBlocks` cache by bot + dimension + block type and guarded unknown block IDs; treated underwater/ice fluid transitions as mining success in `MiningTool`; wired periodic `TradeListener.tickPrune`, bot-only `picker` validation, pickup delay on counter-offer drops, and main-hand evaluation for `/bot trade`; fixed reversed `String.format` arguments in `ItemHandoffHandler`.
 
 #### Cleanup & Unit Tests (`d4ba3ce`, `fd221d0`, `b5f6ecf`, `c64adf2`)
-- Removed unused packages (`Mood/`, `Persona/`, `Personality/`), tracked `ThinkingStateManager.class`, empty/template mixins (`ExampleMixin`, `InGameHudMixin`, `WorldRendererMixin`), `BlockSearcher.java`, root-debug `logback.xml`, obsolete `owo-lib` / `owo-sentinel` build references, and set `ai-player.mixins.json` `"required": true`.
+- Removed tracked `ThinkingStateManager.class`, empty/template mixins (`ExampleMixin`, `InGameHudMixin`, `WorldRendererMixin`), `BlockSearcher.java`, root-debug `logback.xml`, obsolete `owo-lib` / `owo-sentinel` build references, and set `ai-player.mixins.json` `"required": true`.
 - Added 9 new JUnit 5 test suites (`JsonUtilsTest`, `CustomUrlValidatorTest`, `NLPProcessorZipTest`, `ThreadSafetyAndSqliteTest`, `DangerZoneDetectorTest`, `CombatMathTest`, `ItemHandoffHandlerTest`, `PromptBuilderTest`, `GeminiClientTest`) — **15 suites / 83 tests passing**.
 
 ---
