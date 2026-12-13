@@ -54,19 +54,29 @@ public final class TradeListener {
     private static final Map<UUID, TradeSession> SESSIONS = new ConcurrentHashMap<>();
 
     private static volatile boolean registered = false;
+    private static final java.util.concurrent.atomic.AtomicBoolean tickRegistered = new java.util.concurrent.atomic.AtomicBoolean(false);
+    private static int pruneTickCounter = 0;
 
     private TradeListener() {}
 
     // ── Registration ────────────────────────────────────────────────────────
 
     /**
-     * Marks the listener as active.  The actual hook is wired by
-     * {@link net.shasankp000.mixin.PlayerPickupMixin} — this method just
-     * records intent so {@link #dispatch} knows to run.
+     * Marks the listener as active and wires up periodic server-tick expiry pruning
+     * so abandoned trade sessions always release {@link SuspensionReason#TRADE}.
      */
     public static void register() {
         if (registered) return;
         registered = true;
+        if (tickRegistered.compareAndSet(false, true)) {
+            net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents.END_SERVER_TICK.register(server -> {
+                if (SESSIONS.isEmpty()) return;
+                if (++pruneTickCounter >= 20) {
+                    pruneTickCounter = 0;
+                    tickPrune(server.overworld().getGameTime());
+                }
+            });
+        }
         LOGGER.info("[trade] TradeListener registered (mixin-backed).");
     }
 
@@ -96,6 +106,12 @@ public final class TradeListener {
      */
     public static boolean dispatch(Player picker, ItemEntity itemEntity) {
         if (!registered) return false;
+        if (!(picker instanceof ServerPlayer pickerPlayer)) return false;
+
+        ServerPlayer bot = BotEventHandler.bot;
+        if (bot == null) return false;
+        // Only trigger when the bot itself is picking up the item, not when the thrower touches it.
+        if (!pickerPlayer.getUUID().equals(bot.getUUID())) return false;
 
         // FIX: MC 26.2 has no ItemEntity#getThrower().
         // Use getOwner(): if the entity owner is a ServerPlayerEntity we treat
@@ -108,9 +124,6 @@ public final class TradeListener {
         if (thrower == null) return false;
 
         UUID throwerUuid = thrower.getUUID();
-
-        ServerPlayer bot = BotEventHandler.bot;
-        if (bot == null) return false;
 
         // Ignore if the bot itself threw the item
         if (throwerUuid.equals(bot.getUUID())) return false;
@@ -227,6 +240,9 @@ public final class TradeListener {
         Vec3 pos = bot.position().add(0, 0.5, 0);
         ItemEntity ie = new ItemEntity(world, pos.x, pos.y, pos.z, stack);
         ie.setDeltaMovement(0, 0.1, 0);
+        // Prevent the bot from immediately re-picking up its own counter-offer item.
+        ie.setPickUpDelay(40);
+        ie.setThrower(bot);
         world.addFreshEntity(ie);
     }
 

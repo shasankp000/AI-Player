@@ -63,7 +63,7 @@ public class StateTransition implements Serializable {
         /**
          * Add a transition to the history
          */
-        public void addTransition(StateTransition transition) {
+        public synchronized void addTransition(StateTransition transition) {
             if (transitionChain.size() >= maxHistorySize) {
                 transitionChain.removeFirst();
             }
@@ -73,7 +73,7 @@ public class StateTransition implements Serializable {
         /**
          * Mark the last N transitions as leading to death and cache the pattern
          */
-        public void markDeathSequence(int stepsBeforeDeath) {
+        public synchronized void markDeathSequence(int stepsBeforeDeath) {
             if (transitionChain.isEmpty()) return;
 
             int actualSteps = Math.min(stepsBeforeDeath, transitionChain.size());
@@ -124,7 +124,7 @@ public class StateTransition implements Serializable {
         /**
          * Get recent transitions (for analysis)
          */
-        public List<StateTransition> getRecentTransitions(int count) {
+        public synchronized List<StateTransition> getRecentTransitions(int count) {
             int startIdx = Math.max(0, transitionChain.size() - count);
             return new ArrayList<>(transitionChain.subList(startIdx, transitionChain.size()));
         }
@@ -153,7 +153,7 @@ public class StateTransition implements Serializable {
         /**
          * Get all transitions that led to death
          */
-        public List<StateTransition> getDeathTransitions() {
+        public synchronized List<StateTransition> getDeathTransitions() {
             return transitionChain.stream()
                     .filter(StateTransition::ledToDeath)
                     .toList();
@@ -162,16 +162,16 @@ public class StateTransition implements Serializable {
         /**
          * Clear old transitions (memory management)
          */
-        public void clearOldTransitions(long maxAgeMs) {
+        public synchronized void clearOldTransitions(long maxAgeMs) {
             long cutoffTime = System.currentTimeMillis() - maxAgeMs;
             transitionChain.removeIf(t -> t.getTimestamp() < cutoffTime);
         }
 
-        public List<StateTransition> getAllTransitions() {
+        public synchronized List<StateTransition> getAllTransitions() {
             return new ArrayList<>(transitionChain);
         }
 
-        public void clear() {
+        public synchronized void clear() {
             transitionChain.clear();
             deathPatternCache.clear();
         }

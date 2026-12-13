@@ -103,6 +103,7 @@ public class modCommandRegistry {
 
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> dispatcher.register(
                 literal("bot")
+                        .requires(net.shasankp000.Network.configNetworkManager::canUseBotCommands)
                         .then(literal("spawn")
                                 .then(Commands.argument("bot_name", StringArgumentType.string())
                                         .then(Commands.argument("mode", StringArgumentType.string())
@@ -459,7 +460,7 @@ public class modCommandRegistry {
                                                     Entity finalTarget = target;
                                                     String finalAmmoType = ammoType;
                                                     double finalProjectileSpeed = projectileSpeed;
-                                                    scheduler.schedule(() -> {
+                                                    scheduler.schedule(() -> server.execute(() -> {
                                                         if (finalTarget.isAlive()) {
                                                             Vec3 finalAimPosition;
                                                             if (isMovingFast) {
@@ -478,16 +479,16 @@ public class modCommandRegistry {
                                                         }
                                                         LOGGER.info("Shot {} at {} from {} blocks away", ammoTypeName, targetName, distance);
 
-                                                        scheduler.schedule(() -> {
+                                                        scheduler.schedule(() -> server.execute(() -> {
                                                             AutoFaceEntity.clearShootingTarget();
                                                             if (debugMode.equals("true")) {
                                                                 ChatUtils.sendChatMessages(botSource, "Shot complete");
                                                             }
                                                             LOGGER.info("Shooting complete, autoface resumed");
                                                             BotEventHandler.completeAction(playerName);
-                                                        }, 1000, TimeUnit.MILLISECONDS);
+                                                        }), 1000, TimeUnit.MILLISECONDS);
 
-                                                    }, drawTime * 50, TimeUnit.MILLISECONDS);
+                                                    }), drawTime * 50, TimeUnit.MILLISECONDS);
 
                                                     return 1;
                                                 })
@@ -540,7 +541,9 @@ public class modCommandRegistry {
 
                                                     ChatUtils.sendChatMessages(botSource, "Planning: " + goal + "...");
 
-                                                    net.shasankp000.FunctionCaller.FunctionCallerV2.handleUserGoal(goal, currentState, bot, rlAgent, botSource)
+                                                    java.util.concurrent.CompletableFuture
+                                                            .supplyAsync(() -> net.shasankp000.FunctionCaller.FunctionCallerV2.handleUserGoal(goal, currentState, bot, rlAgent, botSource))
+                                                            .thenCompose(f -> f)
                                                             .thenAccept(success -> {
                                                                 server.execute(() -> {
                                                                     if (success) {
@@ -1010,7 +1013,15 @@ public class modCommandRegistry {
                                                 ChatUtils.sendSystemMessage(src, "This command must be run by a player.");
                                                 return 0;
                                             }
-                                            ItemStack botOffer = TradeEvaluator.evaluate(ItemStack.EMPTY, bot);
+                                            ItemStack held = player.getMainHandItem();
+                                            if (held.isEmpty()) {
+                                                player.sendSystemMessage(
+                                                        Component.literal("§e[" + bot.getName().getString()
+                                                                + "] §fHold an item in your main hand (or sneak-throw it to me) to see what I can offer!"),
+                                                        false);
+                                                return 0;
+                                            }
+                                            ItemStack botOffer = TradeEvaluator.evaluate(held, bot);
                                             if (botOffer.isEmpty()) {
                                                 player.sendSystemMessage(
                                                         Component.literal("§e[" + bot.getName().getString()
@@ -1098,40 +1109,52 @@ public class modCommandRegistry {
             case "stay" -> {
                 BlockPos anchor = bot.blockPosition();
                 BotStance.setStay(botName, anchor);
+                net.shasankp000.GameAI.companion.CompanionController.getInstance().setStance(
+                        botName, net.shasankp000.GameAI.companion.BotStance.STAY, null);
                 ChatUtils.sendSystemMessage(cmdSource,
                         botName + " is now in STAY mode. Anchor: " + anchor);
                 LOGGER.info("[stance] {} -> STAY at {}", botName, anchor);
             }
 
             case "follow" -> {
-                if (!hasTarget) {
-                    ChatUtils.sendSystemMessage(cmdSource,
-                            "Usage: /bot stance <bot> follow <targetPlayerName>");
-                    return;
-                }
-                String target = StringArgumentType.getString(context, "target");
-                // Validate target exists on the server
                 MinecraftServer server = cmdSource.getServer();
-                if (server.getPlayerList().getPlayerByName(target) == null) {
-                    ChatUtils.sendSystemMessage(cmdSource,
-                            "Player '" + target + "' not found on this server.");
-                    return;
+                ServerPlayer targetPlayer;
+                if (hasTarget) {
+                    String target = StringArgumentType.getString(context, "target");
+                    targetPlayer = server.getPlayerList().getPlayerByName(target);
+                    if (targetPlayer == null) {
+                        ChatUtils.sendSystemMessage(cmdSource,
+                                "Player '" + target + "' not found on this server.");
+                        return;
+                    }
+                } else {
+                    targetPlayer = cmdSource.getPlayer();
+                    if (targetPlayer == null) {
+                        ChatUtils.sendSystemMessage(cmdSource,
+                                "Usage: /bot stance <bot> follow <targetPlayerName>");
+                        return;
+                    }
                 }
-                BotStance.setFollow(botName, target);
+                String targetName = targetPlayer.getName().getString();
+                BotStance.setFollow(botName, targetName);
+                net.shasankp000.GameAI.companion.CompanionController.getInstance().setStance(
+                        botName, net.shasankp000.GameAI.companion.BotStance.FOLLOW, targetPlayer);
                 ChatUtils.sendSystemMessage(cmdSource,
-                        botName + " is now in FOLLOW mode, shadowing '" + target + "'.");
-                LOGGER.info("[stance] {} -> FOLLOW target='{}'", botName, target);
+                        botName + " is now in FOLLOW mode, shadowing '" + targetName + "'.");
+                LOGGER.info("[stance] {} -> FOLLOW target='{}'", botName, targetName);
             }
 
-            case "cancel" -> {
+            case "cancel", "wander" -> {
                 StanceController.cancelStance(botName);
+                net.shasankp000.GameAI.companion.CompanionController.getInstance().setStance(
+                        botName, net.shasankp000.GameAI.companion.BotStance.WANDER, null);
                 ChatUtils.sendSystemMessage(cmdSource,
-                        botName + "'s stance has been cancelled.");
-                LOGGER.info("[stance] {} -> NONE (cancelled)", botName);
+                        botName + " is now in WANDER mode.");
+                LOGGER.info("[stance] {} -> WANDER (cancelled)", botName);
             }
 
             default -> ChatUtils.sendSystemMessage(cmdSource,
-                    "Unknown stance mode '" + mode + "'. Use: stay | follow | cancel");
+                    "Unknown stance mode '" + mode + "'. Use: stay | follow | wander | cancel");
         }
     }
 

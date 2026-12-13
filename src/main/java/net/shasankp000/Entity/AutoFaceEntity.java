@@ -42,7 +42,20 @@ public class AutoFaceEntity {
     private static final double BOUNDING_BOX_SIZE = 32.0; // Detection range in blocks (increased for better combat awareness)
     private static final int INTERVAL_SECONDS = 1; // Interval in seconds to check for nearby entities (for entity detection)
     private static final int PROJECTILE_CHECK_INTERVAL_MS = 50; // Check projectiles every 50ms (1 game tick) - fast enough for arrows
-    private static final ExecutorService executor3 = Executors.newSingleThreadExecutor();
+    private static final int BLOCK_SCAN_INTERVAL_TICKS = 10; // Scan nearby blocks / danger zones every 0.5s instead of 30Hz
+
+    private static final class BotTickState {
+        final RLAgent rlAgent;
+        int tickCounter = 0;
+        boolean cachedHasSculk = false;
+        double cachedDangerDist = Double.MAX_VALUE;
+        int dodgeStopAtTick = -1;
+
+        BotTickState(RLAgent rlAgent) {
+            this.rlAgent = rlAgent;
+        }
+    }
+
     public static boolean botBusy;
     private static boolean botExecutingTask;
     public static boolean hostileEntityInFront;
@@ -52,7 +65,8 @@ public class AutoFaceEntity {
     public static RLAgent rlAgent;
     public static List<Entity> hostileEntities;
 
-    private static final Map<ServerPlayer, ScheduledExecutorService> botExecutors = new HashMap<>();
+    private static final Map<java.util.UUID, BotTickState> activeBots = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.concurrent.atomic.AtomicBoolean tickListenerRegistered = new java.util.concurrent.atomic.AtomicBoolean(false);
     private static ServerPlayer Bot = null;
     public static boolean isBotMoving = false;
     public static boolean isShooting = false; // Flag to pause autoface during shooting
@@ -97,54 +111,74 @@ public class AutoFaceEntity {
 
         stopAutoFace(bot);
 
-        ScheduledExecutorService botExecutor = Executors.newSingleThreadScheduledExecutor();
-
-        botExecutors.put(bot, botExecutor);
-
-        // Load Q-table from storage
-        try {
-            qTable = QTableStorage.loadQTable();
-            System.out.println("Loaded Q-table from storage.");
-
-        } catch (Exception e) {
-            System.out.println(e.getMessage());
-            System.err.println("No existing Q-table found. Starting fresh.");
-            qTable = new QTable();
+        // Load Q-table from storage (reuse already-loaded table on respawn to avoid blocking disk I/O)
+        if (qTable == null) {
+            try {
+                qTable = QTableStorage.loadQTable();
+                System.out.println("Loaded Q-table from storage.");
+            } catch (Exception e) {
+                System.out.println(e.getMessage());
+                System.err.println("No existing Q-table found. Starting fresh.");
+                qTable = new QTable();
+            }
         }
-
 
         // RL agent hook
-        rlAgent = null;
-
-        if (modCommandRegistry.isTrainingMode) {
-
-            rlAgent = new RLAgent(); // Initialize RL agent (use singleton or DI for reusability)
-
+        if (rlAgent == null) {
+            if (modCommandRegistry.isTrainingMode) {
+                rlAgent = new RLAgent();
+            } else {
+                try {
+                    double epsilon = QTableStorage.loadEpsilon(BotEventHandler.qTableDir + "/epsilon.bin");
+                    rlAgent = new RLAgent(epsilon, qTable);
+                } catch (Exception e) {
+                    System.err.println("No existing epsilon found. Starting fresh.");
+                    rlAgent = new RLAgent(1.0, qTable);
+                }
+            }
         }
-        else {
 
+        activeBots.put(bot.getUUID(), new BotTickState(rlAgent));
+        ensureTickListenerRegistered();
+        LOGGER.info("Registered server-tick AutoFace loop (20 TPS) for bot: {}", bot.getName().getString());
+    }
+
+    private static void ensureTickListenerRegistered() {
+        if (tickListenerRegistered.compareAndSet(false, true)) {
+            ServerTickEvents.END_SERVER_TICK.register(AutoFaceEntity::onServerTick);
+        }
+    }
+
+    private static void onServerTick(MinecraftServer server) {
+        if (activeBots.isEmpty() || !server.isRunning()) {
+            return;
+        }
+        for (Map.Entry<java.util.UUID, BotTickState> entry : activeBots.entrySet()) {
+            ServerPlayer bot = server.getPlayerList().getPlayer(entry.getKey());
+            if (bot == null || !bot.isAlive()) {
+                continue;
+            }
+            BotTickState state = entry.getValue();
             try {
-
-                double epsilon = QTableStorage.loadEpsilon(BotEventHandler.qTableDir + "/epsilon.bin");
-
-                rlAgent = new RLAgent(epsilon, qTable);
-
+                tickBot(server, bot, state);
+            } catch (Exception e) {
+                LOGGER.error("Error in AutoFace server tick for {}: {}", bot.getName().getString(), e.getMessage());
             }
-
-            catch (Exception e) {
-
-                System.err.println("No existing epsilon found. Starting fresh.");
-                rlAgent = new RLAgent(1.0, qTable);
-
-            }
-
         }
+    }
 
-
-        RLAgent finalRlAgent = rlAgent;
-        LOGGER.info("Scheduling AutoFace task to run every 33ms (30 FPS) for bot: {}", bot.getName().getString());
-        botExecutor.scheduleAtFixedRate(() -> {
-            // Run detection and facing logic
+    private static void tickBot(MinecraftServer server, ServerPlayer bot, BotTickState state) {
+        RLAgent finalRlAgent = state.rlAgent;
+        state.tickCounter++;
+        if (state.dodgeStopAtTick > 0 && state.tickCounter >= state.dodgeStopAtTick) {
+            state.dodgeStopAtTick = -1;
+            server.getCommands().performPrefixedCommand(
+                    bot.createCommandSourceStack().withSuppressedOutput()
+                            .withMaximumPermission(net.minecraft.server.permissions.PermissionSet.ALL_PERMISSIONS),
+                    "/player " + bot.getName().getString() + " stop");
+        }
+        {
+            // Run detection and facing logic on the server main thread
 
             if (server != null && server.isRunning() && bot.isAlive()) {
 
@@ -207,14 +241,15 @@ public class AutoFaceEntity {
                 // All combat decisions now handled by RL agent in BotEventHandler
                 // This prevents conflicts and lets the agent learn optimal strategies
 
-                boolean hasSculkNearby = false;
-
-                BlockDistanceLimitedSearch blockDistanceLimitedSearch = new BlockDistanceLimitedSearch(bot, 3, 5);
-
-                List<String> nearbyBlocks = blockDistanceLimitedSearch.detectNearbyBlocks();
-
-                hasSculkNearby = nearbyBlocks.stream()
-                        .anyMatch(block -> block.contains("Sculk Sensor") || block.contains("Sculk Shrieker"));
+                // Throttle expensive block/danger scans to every BLOCK_SCAN_INTERVAL_TICKS (0.5s)
+                if (state.tickCounter % BLOCK_SCAN_INTERVAL_TICKS == 1) {
+                    BlockDistanceLimitedSearch blockDistanceLimitedSearch = new BlockDistanceLimitedSearch(bot, 3, 5);
+                    List<String> nearbyBlocks = blockDistanceLimitedSearch.detectNearbyBlocks();
+                    state.cachedHasSculk = nearbyBlocks.stream()
+                            .anyMatch(block -> block.contains("Sculk Sensor") || block.contains("Sculk Shrieker"));
+                    state.cachedDangerDist = DangerZoneDetector.detectDangerZone(bot, 10, 10, 10);
+                }
+                boolean hasSculkNearby = state.cachedHasSculk;
 
 
                 // ===== PRIORITY: PROJECTILE DEFENSE =====
@@ -242,16 +277,8 @@ public class AutoFaceEntity {
                             server.getCommands().performPrefixedCommand(bot.createCommandSourceStack().withSuppressedOutput().withMaximumPermission(net.minecraft.server.permissions.PermissionSet.ALL_PERMISSIONS),
                                 "/player " + bot.getName().getString() + " sprint");
 
-                            // Schedule stop after 400ms (sprint moves ~3 blocks in this time)
-                            executor3.submit(() -> {
-                                try {
-                                    Thread.sleep(400); // 400ms sprint = ~3 block dodge
-                                    server.getCommands().performPrefixedCommand(bot.createCommandSourceStack().withSuppressedOutput().withMaximumPermission(net.minecraft.server.permissions.PermissionSet.ALL_PERMISSIONS),
-                                        "/player " + bot.getName().getString() + " stop");
-                                } catch (InterruptedException e) {
-                                    Thread.currentThread().interrupt();
-                                }
-                            });
+                            // Schedule stop after 8 ticks (~400ms sprint = ~3 block dodge) on the server tick loop
+                            state.dodgeStopAtTick = state.tickCounter + 8;
                         }
                     }
                 }
@@ -437,7 +464,7 @@ public class AutoFaceEntity {
                     }
 
                 }
-                else if ((DangerZoneDetector.detectDangerZone(bot, 10, 10 , 10) <= 5 && DangerZoneDetector.detectDangerZone(bot, 10, 10 , 10)!= 0) || hasSculkNearby)  {
+                else if ((state.cachedDangerDist <= 5 && state.cachedDangerDist != 0) || hasSculkNearby)  {
                     NavigationService.suspend(bot.getUUID(), SuspensionReason.THREAT);
 
                     System.out.println("Triggering handler for danger zone case");
@@ -581,21 +608,22 @@ public class AutoFaceEntity {
             }
 
 
-        }, 0, 33, TimeUnit.MILLISECONDS); // Run every 33ms (30 FPS) for ultra-fast projectile detection
+        }
 
     }
 
     public static void onServerStopped(MinecraftServer minecraftServer) {
-
-        executor3.submit(() -> {
-            try {
-                stopAutoFace(Bot);
-                // Feature 5 — clear all proximity state on server stop
-                ProximityTracker.clear();
-            } catch (Exception e) {
-                LOGGER.error("Failed to stop AutoFace cleanly", e);
+        try {
+            for (java.util.UUID botId : activeBots.keySet()) {
+                NavigationService.resume(botId, SuspensionReason.THREAT);
             }
-        });
+            activeBots.clear();
+            Bot = null;
+            hostileEntities = null;
+            ProximityTracker.clear();
+        } catch (Exception e) {
+            LOGGER.error("Failed to stop AutoFace cleanly", e);
+        }
     }
 
 
@@ -970,35 +998,18 @@ public class AutoFaceEntity {
     }
 
     public static void stopAutoFace(ServerPlayer bot) {
+        if (bot == null) return;
         NavigationService.resume(bot.getUUID(), SuspensionReason.THREAT);
-        ScheduledExecutorService executor = botExecutors.remove(bot);
-        if (executor != null && !executor.isShutdown()) {
-            executor.shutdownNow();
-            try {
-                executor.awaitTermination(1, TimeUnit.SECONDS);
-
-                System.out.println("Autoface stopped.");
-
-            } catch (InterruptedException e) {
-                System.out.println("Error shutting down executor for bot: {" + bot.getName().getString() + "}" + " " + e);
-                Thread.currentThread().interrupt();
-            }
+        if (activeBots.remove(bot.getUUID()) != null) {
+            LOGGER.info("Autoface stopped for {}.", bot.getName().getString());
         }
     }
 
 
     public static void handleBotRespawn(ServerPlayer bot) {
-        // Ensure complete cleanup before restart
+        if (bot == null) return;
         stopAutoFace(bot);
         isWorldTickListenerActive = true;
-
-        // Wait briefly to ensure cleanup is complete
-        try {
-            Thread.sleep(100);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
-
         startAutoFace(bot);
         LOGGER.info("Bot {} respawned and initialized.", bot.getName().getString());
     }
@@ -1026,23 +1037,19 @@ public class AutoFaceEntity {
     }
 
     private static double getRelativeAngle(Entity bot, Entity target) {
-        double botX = bot.getX();
-        double botZ = bot.getZ();
-        double targetX = target.getX();
-        double targetZ = target.getZ();
+        return computeRelativeAngle(bot.getX(), bot.getZ(), bot.getYRot(), target.getX(), target.getZ());
+    }
 
-        // Get bot's facing direction
-        float botYaw = bot.getYRot(); // Horizontal rotation (0 = south, 90 = west, etc.)
-
-        // Calculate relative angle to the entity
+    /**
+     * Computes the clockwise angle [0, 360) of a target relative to the bot's facing direction.
+     * In Minecraft yaw: 0 = South (+Z), 90 = West (-X), 180 = North (-Z), -90/270 = East (+X).
+     * {@code atan2(dz, dx)} has 0 = East (+X) and 90 = South (+Z), so subtracting 90 aligns it with Minecraft yaw.
+     */
+    public static double computeRelativeAngle(double botX, double botZ, float botYaw, double targetX, double targetZ) {
         double deltaX = targetX - botX;
         double deltaZ = targetZ - botZ;
-        double angleToEntity = Math.toDegrees(Math.atan2(deltaZ, deltaX)); // Angle from bot to entity
-
-        // Normalize angles between 0 and 360
-        double botFacing = (botYaw + 360) % 360;
-        double relativeAngle = (angleToEntity - botFacing + 360) % 360;
-        return relativeAngle;
+        double angleToEntity = Math.toDegrees(Math.atan2(deltaZ, deltaX)) - 90.0;
+        return ((angleToEntity - botYaw) % 360.0 + 360.0) % 360.0;
     }
 
 

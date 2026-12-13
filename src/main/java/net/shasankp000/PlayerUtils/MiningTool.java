@@ -234,7 +234,9 @@ public final class MiningTool {
                 }
 
                 BlockState currentState = level.getBlockState(session.target);
-                if (currentState.isAir()) {
+                if (currentState.isAir()
+                        || (currentState.getBlock() != session.initialBlock
+                            && (!currentState.getFluidState().isEmpty() || currentState.canBeReplaced()))) {
                     finish(session, MiningResult.success(session.target));
                     continue;
                 }

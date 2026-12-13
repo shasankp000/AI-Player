@@ -109,7 +109,7 @@ public class ChatUtils {
             LOGGER.info("Broadcasting message part {}: '{}' from source: {}", partIndex, coloredMessage, sourceName);
 
             // Using the command manager to send the message
-            server.getCommands().performPrefixedCommand(source, "/say " + coloredMessage);
+            server.getCommands().performPrefixedCommand(source, "/say " + neutralizeSelectors(coloredMessage));
 
             LOGGER.debug("Successfully broadcasted message part {}", partIndex);
 
@@ -131,7 +131,7 @@ public class ChatUtils {
 
         LOGGER.info("Sending system message: '{}'", message);
 
-        MinecraftServer server = source.getServer();
+        MinecraftServer server = source != null ? source.getServer() : null;
         if (server == null) {
             LOGGER.error("Server is null, cannot send system message");
             return;
@@ -141,12 +141,19 @@ public class ChatUtils {
         server.execute(() -> {
             try {
                 Component textComponent = Component.literal("§7" + message); // Gray color for system messages
-                server.getCommands().performPrefixedCommand(source.withSuppressedOutput(), "/say " + textComponent.getString());
+                server.getCommands().performPrefixedCommand(source.withSuppressedOutput(), "/say " + neutralizeSelectors(textComponent.getString()));
                 LOGGER.debug("Successfully sent system message");
             } catch (Exception e) {
                 LOGGER.error("Failed to send system message: {}", e.getMessage(), e);
             }
         });
+    }
+
+    /**
+     * Prevents LLM output / player text from being expanded as a target selector (@a, @e, @p, ...) by /say.
+     */
+    static String neutralizeSelectors(String text) {
+        return text == null ? "" : text.replaceAll("@(?=[aeprsnAEPRSN])", "@\u200B");
     }
 
     /**

@@ -67,32 +67,33 @@ public final class ItemHandoffHandler {
     // Chat reaction pools
     // -----------------------------------------------------------------------
 
+    // Positional format specifiers: %1$s = throwerName, %2$s = itemName
     private static final Map<ItemTier, List<String>> REACTIONS = Map.of(
         ItemTier.LEGENDARY, List.of(
-            "Oh wow — %s just gave me a %s! I... I can't believe it! 🤩",
-            "Wait, is this actually a %s?! %s you absolute legend!! 🎉",
-            "A %s?! From %s?! My day just got SO much better! ✨"
+            "Oh wow — %1$s just gave me a %2$s! I... I can't believe it! 🤩",
+            "Wait, is this actually a %2$s?! %1$s you absolute legend!! 🎉",
+            "A %2$s?! From %1$s?! My day just got SO much better! ✨"
         ),
         ItemTier.EPIC, List.of(
-            "%s gave me a %s — nice one! Really appreciate that 😄",
-            "Oh, a %s! Thanks %s, this will come in very handy!",
-            "Ooh, %s dropped a %s for me! That's pretty epic 🔥"
+            "%1$s gave me a %2$s — nice one! Really appreciate that 😄",
+            "Oh, a %2$s! Thanks %1$s, this will come in very handy!",
+            "Ooh, %1$s dropped a %2$s for me! That's pretty epic 🔥"
         ),
         ItemTier.RARE, List.of(
-            "Thanks %s, I'll make good use of that %s!",
-            "%s tossed me a %s — cheers! 👍",
-            "A %s, nice. Appreciated, %s!"
+            "Thanks %1$s, I'll make good use of that %2$s!",
+            "%1$s tossed me a %2$s — cheers! 👍",
+            "A %2$s, nice. Appreciated, %1$s!"
         ),
         ItemTier.COMMON, List.of(
-            "Got a %s from %s, cool.",
-            "%s gave me a %s. I'll hold onto it.",
-            "Thanks for the %s, %s."
+            "Got a %2$s from %1$s, cool.",
+            "%1$s gave me a %2$s. I'll hold onto it.",
+            "Thanks for the %2$s, %1$s."
         ),
         // Junk reactions — only shown when the bot truly doesn't need the item
         ItemTier.JUNK, List.of(
-            "%s threw a %s at me... really? 😒",
-            "Ugh, %s — a %s? You couldn't find anything better?",
-            "A %s from %s. Gee, thanks for the... thoughtful gift. 🙄"
+            "%1$s threw a %2$s at me... really? 😒",
+            "Ugh, %1$s — a %2$s? You couldn't find anything better?",
+            "A %2$s from %1$s. Gee, thanks for the... thoughtful gift. 🙄"
         )
     );
 
@@ -102,9 +103,9 @@ public final class ItemHandoffHandler {
      * enthusiastic as RARE.
      */
     private static final List<String> NEEDED_JUNK_REACTIONS = List.of(
-        "Oh, %s gave me some %s — actually needed that, thanks!",
-        "Thanks %s! I was running low on %s, perfect timing.",
-        "%s came through with %s just when I needed it. Appreciate it!"
+        "Oh, %1$s gave me some %2$s — actually needed that, thanks!",
+        "Thanks %1$s! I was running low on %2$s, perfect timing.",
+        "%1$s came through with %2$s just when I needed it. Appreciate it!"
     );
 
     // -----------------------------------------------------------------------
@@ -169,18 +170,10 @@ public final class ItemHandoffHandler {
         // 2. Send chat reaction (only when thrown by a real player)
         if (thrower != null && sendReaction) {
             String reaction = pickReaction(effectiveTier, neededJunk, throwerName, itemName);
-            if (bot.createCommandSourceStack().getServer() != null) {
-                bot.createCommandSourceStack().getServer().execute(() -> {
-                    try {
-                        bot.createCommandSourceStack().getServer().getCommands().performPrefixedCommand(
-                            bot.createCommandSourceStack().withSuppressedOutput().withMaximumPermission(net.minecraft.server.permissions.PermissionSet.ALL_PERMISSIONS),
-                            "/say " + reaction
-                        );
-                    } catch (Exception e) {
-                        LOGGER.warn("[handoff] Failed to send chat reaction: {}", e.getMessage());
-                    }
-                });
-            }
+            net.shasankp000.ChatUtils.ChatUtils.sendChatMessages(
+                    bot.createCommandSourceStack().withSuppressedOutput()
+                            .withMaximumPermission(net.minecraft.server.permissions.PermissionSet.ALL_PERMISSIONS),
+                    reaction);
         }
     }
 
@@ -214,7 +207,7 @@ public final class ItemHandoffHandler {
      * @param throwerName   name of the player who threw the item
      * @param itemName      display name of the item
      */
-    private static String pickReaction(
+    static String pickReaction(
             ItemTier effectiveTier,
             boolean neededJunk,
             String throwerName,

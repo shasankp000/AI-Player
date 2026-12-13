@@ -58,7 +58,7 @@ public class Player2Auth {
     /** In-memory cache: playerUUID → p2Key */
     private static final ConcurrentHashMap<UUID, String> TOKEN_CACHE = new ConcurrentHashMap<>();
 
-    private static final HttpClient HTTP = HttpClient.newHttpClient();
+    private static final HttpClient HTTP = net.shasankp000.ServiceLLMClients.SharedHttpClient.get();
 
     // -------------------------------------------------------------------------
     // Public API

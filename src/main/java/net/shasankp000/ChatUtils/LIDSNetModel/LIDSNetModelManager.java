@@ -10,18 +10,19 @@ import ai.djl.training.util.ProgressBar;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.concurrent.locks.ReentrantReadWriteLock;
+import java.util.concurrent.locks.ReentrantLock;
 
 
 public class LIDSNetModelManager {
 
-    private static LIDSNetModelManager instance;
-    private final ReentrantReadWriteLock lock = new ReentrantReadWriteLock();
+    private static volatile LIDSNetModelManager instance;
+    // Single exclusive lock: DJL Predictor is not thread-safe.
+    private final ReentrantLock lock = new ReentrantLock();
     private ZooModel<float[], Classifications> lidsnetModel;
     private Predictor<float[], Classifications> predictor;
-    private boolean isModelLoaded = false;
+    private volatile boolean isModelLoaded = false;
     private volatile boolean isLoadingInProgress = false;
-    private static Path modelDir = null;
+    private static volatile Path modelDir = null;
 
     private LIDSNetModelManager() {}
 
@@ -39,19 +40,38 @@ public class LIDSNetModelManager {
         return instance;
     }
 
+    public static void unloadIfLoaded() {
+        LIDSNetModelManager inst = instance;
+        if (inst != null && inst.isModelLoaded()) {
+            try {
+                inst.unloadModel();
+            } catch (IOException e) {
+                System.err.println("Failed to unload LIDSNet model: " + e.getMessage());
+            }
+        }
+    }
+
     /**
      * Load the LIDSNet model into memory. Threadsafe and only loads once.
      */
     public void loadModel(List<String> classNames) throws IOException, ModelException, MalformedModelException {
-        // Quick check without lock
         if (isModelLoaded) return;
 
-        lock.writeLock().lock();
+        lock.lock();
         try {
-            if (isModelLoaded || isLoadingInProgress) return;
-            isLoadingInProgress = true;
+            loadModelLocked(classNames);
+        } finally {
+            lock.unlock();
+        }
+    }
 
-            Path torchModelDir = modelDir.resolve("LIDSNet_intent_detect.pt"); // adjust path as needed
+    private void loadModelLocked(List<String> classNames) throws IOException, ModelException {
+        if (isModelLoaded || isLoadingInProgress) return;
+        isLoadingInProgress = true;
+        ZooModel<float[], Classifications> newModel = null;
+        Predictor<float[], Classifications> newPredictor = null;
+        try {
+            Path torchModelDir = modelDir.resolve("LIDSNet_intent_detect.pt");
 
             LIDSNetTranslator translator = new LIDSNetTranslator(classNames);
 
@@ -63,54 +83,52 @@ public class LIDSNetModelManager {
                     .optProgress(new ProgressBar())
                     .build();
 
-            lidsnetModel = criteria.loadModel();
-            predictor = lidsnetModel.newPredictor();
+            newModel = criteria.loadModel();
+            newPredictor = newModel.newPredictor();
 
+            lidsnetModel = newModel;
+            predictor = newPredictor;
             isModelLoaded = true;
             System.out.println("LIDSNet model loaded successfully and ready for inference.");
 
+        } catch (IOException | ModelException e) {
+            if (newPredictor != null) try { newPredictor.close(); } catch (Exception ignored) {}
+            if (newModel != null) try { newModel.close(); } catch (Exception ignored) {}
+            throw e;
         } catch (Exception e) {
-            throw new RuntimeException(e);
+            if (newPredictor != null) try { newPredictor.close(); } catch (Exception ignored) {}
+            if (newModel != null) try { newModel.close(); } catch (Exception ignored) {}
+            throw new IOException("Failed to load LIDSNet model", e);
         } finally {
             isLoadingInProgress = false;
-            lock.writeLock().unlock();
         }
     }
 
     public boolean isModelLoaded() {
-        lock.readLock().lock();
-        try {
-            return isModelLoaded;
-        } finally {
-            lock.readLock().unlock();
-        }
+        return isModelLoaded;
     }
 
     public Predictor<float[], Classifications> getPredictor(List<String> classNames) throws IOException, ModelException, MalformedModelException {
-        lock.readLock().lock();
+        lock.lock();
         try {
             if (!isModelLoaded) {
-                lock.readLock().unlock();
-                loadModel(classNames);
-                lock.readLock().lock();
+                loadModelLocked(classNames);
             }
             return predictor;
         } finally {
-            lock.readLock().unlock();
+            lock.unlock();
         }
     }
 
     public Classifications predict(float[] featureVector, List<String> classNames) throws Exception {
-        lock.readLock().lock();
+        lock.lock();
         try {
             if (!isModelLoaded) {
-                lock.readLock().unlock();
-                loadModel(classNames);
-                lock.readLock().lock();
+                loadModelLocked(classNames);
             }
             return predictor.predict(featureVector);
         } finally {
-            lock.readLock().unlock();
+            lock.unlock();
         }
     }
 
@@ -126,7 +144,7 @@ public class LIDSNetModelManager {
     }
 
     public void unloadModel() throws IOException {
-        lock.writeLock().lock();
+        lock.lock();
         try {
             if (!isModelLoaded) {
                 System.out.println("Model is not loaded.");
@@ -142,10 +160,9 @@ public class LIDSNetModelManager {
                 lidsnetModel = null;
             }
             isModelLoaded = false;
-            System.gc();
             System.out.println("Model unloaded successfully.");
         } finally {
-            lock.writeLock().unlock();
+            lock.unlock();
         }
     }
 

@@ -144,6 +144,7 @@ public class ThreatDebugManager {
         entityThreats.clear();
         currentTargetUUID = null;
         currentAction = "";
+        botPlayer = null;
     }
 
     /**

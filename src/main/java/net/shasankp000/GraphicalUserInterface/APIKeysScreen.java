@@ -42,44 +42,43 @@ public class APIKeysScreen extends Screen {
         // OpenAI Key Field
         this.openAIKeyField = new EditBox(this.font, startX, startY, fieldWidth, fieldHeight, Component.empty());
         this.openAIKeyField.setMaxLength(maxApiKeyLength);
+        this.openAIKeyField.addFormatter((text, offset) -> net.minecraft.util.FormattedCharSequence.forward("*".repeat(text.length()), net.minecraft.network.chat.Style.EMPTY));
         this.openAIKeyField.setValue(AIPlayer.CONFIG.getOpenAIKey());
         this.addRenderableWidget(this.openAIKeyField);
-        this.addWidget(this.openAIKeyField);
 
         // Claude Key Field
         this.claudeKeyField = new EditBox(this.font, startX, startY + 30, fieldWidth, fieldHeight, Component.empty());
         this.claudeKeyField.setMaxLength(maxApiKeyLength);
+        this.claudeKeyField.addFormatter((text, offset) -> net.minecraft.util.FormattedCharSequence.forward("*".repeat(text.length()), net.minecraft.network.chat.Style.EMPTY));
         this.claudeKeyField.setValue(AIPlayer.CONFIG.getClaudeKey());
         this.addRenderableWidget(this.claudeKeyField);
-        this.addWidget(this.claudeKeyField);
 
         // Gemini Key Field
         this.geminiKeyField = new EditBox(this.font, startX, startY + 60, fieldWidth, fieldHeight, Component.empty());
         this.geminiKeyField.setMaxLength(maxApiKeyLength);
+        this.geminiKeyField.addFormatter((text, offset) -> net.minecraft.util.FormattedCharSequence.forward("*".repeat(text.length()), net.minecraft.network.chat.Style.EMPTY));
         this.geminiKeyField.setValue(AIPlayer.CONFIG.getGeminiKey());
         this.addRenderableWidget(this.geminiKeyField);
-        this.addWidget(this.geminiKeyField);
 
         // Grok Key Field
         this.grokKeyField = new EditBox(this.font, startX, startY + 90, fieldWidth, fieldHeight, Component.empty());
         this.grokKeyField.setMaxLength(maxApiKeyLength);
+        this.grokKeyField.addFormatter((text, offset) -> net.minecraft.util.FormattedCharSequence.forward("*".repeat(text.length()), net.minecraft.network.chat.Style.EMPTY));
         this.grokKeyField.setValue(AIPlayer.CONFIG.getGrokKey());
         this.addRenderableWidget(this.grokKeyField);
-        this.addWidget(this.grokKeyField);
 
         // Custom API URL Field
         this.customApiUrlField = new EditBox(this.font, startX, startY + 120, fieldWidth, fieldHeight, Component.empty());
         this.customApiUrlField.setMaxLength(512); // URLs can be longer than API keys
         this.customApiUrlField.setValue(AIPlayer.CONFIG.getCustomApiUrl());
         this.addRenderableWidget(this.customApiUrlField);
-        this.addWidget(this.customApiUrlField);
 
         // Custom API Key Field
         this.customApiKeyField = new EditBox(this.font, startX, startY + 150, fieldWidth, fieldHeight, Component.empty());
         this.customApiKeyField.setMaxLength(maxApiKeyLength);
+        this.customApiKeyField.addFormatter((text, offset) -> net.minecraft.util.FormattedCharSequence.forward("*".repeat(text.length()), net.minecraft.network.chat.Style.EMPTY));
         this.customApiKeyField.setValue(AIPlayer.CONFIG.getCustomApiKey());
         this.addRenderableWidget(this.customApiKeyField);
-        this.addWidget(this.customApiKeyField);
 
         // Save Button
         Button saveButton = Button.builder(Component.nullToEmpty("Save"), (btn) -> {
@@ -136,19 +135,24 @@ public class APIKeysScreen extends Screen {
 
         switch (llmMode) {
             case "openai":
-                configNetworkManager.sendSaveAPIPacket(llmMode, this.openAIKeyField.getValue());
+            case "gpt":
+                net.shasankp000.Network.ClientConfigNetworkManager.sendSaveAPIPacket(llmMode, this.openAIKeyField.getValue());
                 return;
             case "gemini":
-                configNetworkManager.sendSaveAPIPacket(llmMode, this.geminiKeyField.getValue());
+            case "google":
+                net.shasankp000.Network.ClientConfigNetworkManager.sendSaveAPIPacket(llmMode, this.geminiKeyField.getValue());
                 return;
             case "claude":
-                configNetworkManager.sendSaveAPIPacket(llmMode, this.claudeKeyField.getValue());
+            case "anthropic":
+                net.shasankp000.Network.ClientConfigNetworkManager.sendSaveAPIPacket(llmMode, this.claudeKeyField.getValue());
                 return;
             case "grok":
-                configNetworkManager.sendSaveAPIPacket(llmMode, this.grokKeyField.getValue());
+            case "xai":
+            case "xAI":
+                net.shasankp000.Network.ClientConfigNetworkManager.sendSaveAPIPacket(llmMode, this.grokKeyField.getValue());
                 return;
             case "custom":
-                configNetworkManager.sendSaveCustomProviderPacket(this.customApiKeyField.getValue(), this.customApiUrlField.getValue());
+                net.shasankp000.Network.ClientConfigNetworkManager.sendSaveCustomProviderPacket(this.customApiKeyField.getValue(), this.customApiUrlField.getValue());
                 return;
             case "ollama":
                 LOGGER.info("No API key packet sent for Ollama mode.");

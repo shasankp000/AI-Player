@@ -76,7 +76,17 @@ public class PlayerRetaliationTracker {
      * Record a hit from a player to the bot
      * @return true if player should now be marked as hostile
      */
+    /** True only for AI-controlled players (this mod's fake players or Carpet fake players). */
+    public static boolean isBotPlayer(ServerPlayer player) {
+        return player instanceof net.shasankp000.Entity.createFakePlayer
+                || player instanceof carpet.patches.EntityPlayerMPFake;
+    }
+
     public static boolean recordPlayerHit(ServerPlayer bot, Player attacker) {
+        // Only bots track retaliation; real players being hit must not leak into PvP records.
+        if (!isBotPlayer(bot)) {
+            return false;
+        }
         UUID botId = bot.getUUID();
         UUID attackerId = attacker.getUUID();
 
@@ -98,6 +108,15 @@ public class PlayerRetaliationTracker {
                 attacker.getName().getString(), bot.getName().getString(),
                 hitData.hitCount, HOSTILE_THRESHOLD,
                 (hitData.lastHitTime - hitData.firstHitTime) + "ms");
+        }
+
+        // Refresh forgiveness timer if the attacker is already marked hostile
+        Map<UUID, HostilePlayerData> existingHostiles = hostilePlayers.get(botId);
+        if (existingHostiles != null) {
+            HostilePlayerData existingHostile = existingHostiles.get(attackerId);
+            if (existingHostile != null) {
+                existingHostile.lastSeenTime = System.currentTimeMillis();
+            }
         }
 
         // Check if threshold reached
@@ -148,9 +167,8 @@ public class PlayerRetaliationTracker {
             return false;
         }
 
-        // Update last seen time
-        hostileData.lastSeenTime = System.currentTimeMillis();
-
+        // Do not refresh lastSeenTime on passive proximity checks; forgiveness timer
+        // should only reset when the player actually attacks again.
         return true;
     }
 

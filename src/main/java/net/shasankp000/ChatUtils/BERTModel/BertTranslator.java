@@ -23,6 +23,13 @@ public class BertTranslator implements Translator<String, Classifications> {
         tokenizer = HuggingFaceTokenizer.newInstance("distilbert-base-uncased");
     }
 
+    public void close() {
+        if (tokenizer != null) {
+            tokenizer.close();
+            tokenizer = null;
+        }
+    }
+
     @Override
     public NDList processInput(TranslatorContext ctx, String input) throws Exception {
         NDManager manager = ctx.getNDManager();

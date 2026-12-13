@@ -4,6 +4,48 @@
 
 ---
 
+## December 2026
+
+### Security, Stability & Core Logic Overhaul (Dec 8, 2026)
+
+A comprehensive three-phase hardening, threading, and bug-fix pass covering security, multiplayer stability, resource leaks, LLM/NLP pipelines, and core gameplay logic.
+
+#### Security & Hardening (`fd221d0`, `4dd5dc1`)
+- **Command Permissions:** Restricted `/bot` and `/threatdebug` to server operators and console via `configNetworkManager.canUseBotCommands`.
+- **Deserialization & Storage Safety:** Added an allow-list `ObjectInputFilter` (`SafeObjectInput`) to `QTableStorage`, `StateActionTransition`, and `MarkovChain2`, and removed shared `/tmp` fallback directories from `LauncherEnvironment` and `QTableStorage`.
+- **NLP Download Integrity & Zip Slip Protection:** Fixed SHA-256 recomputation and retry termination in `NLPProcessor`, added connect/read timeouts, and blocked path-traversal entries (`extractZipSafely`) across all archive extractions.
+- **SQLite & Vector Safety:** Parameterized `load_extension` queries in `VectorExtensionHelper`, configured `busy_timeout`, removed unnecessary `enableLoadExtension` from runtime read/write connections, and guarded `cosine_distance` against `NULL` / empty vectors.
+- **SSRF & Credential Protection:** Added `CustomUrlValidator` to block non-HTTP(S), link-local, metadata, and credential-bearing URLs; migrated Gemini requests from `?key=` query strings to `x-goog-api-key` headers; masked API key inputs in `APIKeysScreen`; removed startup system-property dumps; neutralized `@a`/`@e` target selectors in `ChatUtils`; fixed JSON injection in `WebSearchTool`.
+
+#### Multiplayer Networking & GUI (`4dd5dc1`)
+- **Client/Server Separation:** Moved client-only packet senders to `ClientConfigNetworkManager` so dedicated servers never load `ClientPlayNetworking`.
+- **Multiplayer Bot Chat:** Added `BotChatPayload` (`Client -> Server`) so `AIPlayerClient` no longer accesses `AIPlayer.serverInstance` directly, fixing guaranteed NPEs on dedicated servers.
+- **Startup & Widget Fixes:** Guarded `AIPlayerClient.botProfiles` null/first-launch reload, caught `RuntimeException` during `SERVER_STARTED` BERT loading, and removed duplicate `addWidget` registrations in `APIKeysScreen` and `ConfigManager`.
+
+#### Thread Safety, Server-Tick Migration & Leak Fixes (`b5f6ecf`, `fd221d0`)
+- **Server-Tick Driven Bot Loop:** Migrated `AutoFaceEntity` from its 33 ms off-thread `ScheduledExecutorService` to a single `ServerTickEvents.END_SERVER_TICK` loop (20 TPS), throttled block/danger scans to every 10 ticks (0.5 s), and removed duplicate `DangerZoneDetector` calls and respawn `Thread.sleep`.
+- **Off-Thread & Deadlock Fixes:** Marshalled `createFakePlayer` online spawning (also fixing Mojang dashless UUID parsing and preserving existing `botGameProfile` entries), `BlockPlacementTool`, and `/bot shoot_arrow` callbacks onto `server.execute(...)`; removed the `ChartPathToBlock` main-thread `while(true) + Thread.sleep` deadlock; added `world.isLoaded` guards in `SearchBlocks`; made `/bot plan` async.
+- **Listener, Model & Client Leak Fixes:** Replaced permanent per-press `END_SERVER_TICK` listeners in `InputPacketHandler` (also using `bot.move(MoverType.SELF, ...)` instead of `setPosRaw`) and per-spawn listeners in `RespawnHandler` with single registered listeners; replaced per-instance `Player2Client` schedulers with a shared daemon pinger; consolidated 18 `HttpClient.newHttpClient()` sites onto `SharedHttpClient`; added comprehensive `SERVER_STOPPED` cleanup (including LIDSNet/BERT unloading, `BertTranslator.close()`, `ThreatDebugManager`, and caches).
+- **Concurrency & Atomic Config:** Made `ManualConfig.save()` synchronized and atomic with `JsonParseException` recovery; switched `QTable`, `StateTransition.TransitionHistory`, `ThinkingStateManager`, and `ChatContextManager` to thread-safe structures; serialized non-thread-safe DJL `Predictor` access in `BertModelManager` and `LIDSNetModelManager`.
+
+#### LLM, NLP & PromptBuilder Integration (`ac2386e`)
+- **Provider Fixes:** Fixed `AnthropicClient` to pass `system` as a top-level field (resolving persistent HTTP 400); stopped sending Claude keys to Voyage AI (routing Anthropic/Claude/Ollama embeddings to local Ollama); raised `GrokClient` `max_tokens` to 1024; broadened `OpenAIModelFetcher` to include `o1`/`o3`/`o4`/`chatgpt-*` models; preserved configured keys in `AISearchConfig`; prevented `RAG2` from storing search error strings in SQLite.
+- **Gemini API Compatibility:** Updated `GeminiClient` to send `systemInstruction` properly, normalize/fallback model names to `gemini-2.5-flash`, and skip reasoning `thought` parts; updated `GeminiModelFetcher` to fetch `?pageSize=100` with null guards; migrated `GeminiEmbeddingClient`, `EmbeddingProvider`, and `EmbeddingProviderFactory` from retired `text-embedding-004` to `gemini-embedding-001` with `outputDimensionality: 768` and lightweight model-endpoint reachability checks; updated `WebSearchTool` to `gemini-2.5-flash` with thought-part filtering; added `"google"`/`"gpt"`/`"anthropic"`/`"xai"` provider aliases in `ManualConfig`, `APIKeysScreen`, `configNetworkManager`, and `EmbeddingProviderFactory`.
+- **NLP Caching & Async Chat:** Cached CART, OpenNLP, and LIDSNet feature-map models in `NLPProcessor` instead of reloading from disk on every chat message, and moved `LLMServiceHandler.runFromChat` off the server main thread without renaming it.
+- **Function Calling & JSON:** Added a hard total re-plan cap (5) in `FunctionCallerV2` to stop infinite retry loops, aligned `ToolVerifiers` state keys, and fixed `JsonUtils.cleanJsonString` so non-ASCII text (e.g., Japanese) and valid JSON strings are preserved.
+- **Mood & Persona Wiring:** Connected `LLMServiceHandler` and `ollamaClient` system prompts to `PromptBuilder` (`PersonaRegistry` + `MoodEngine`), and synchronized `/bot stance` with `CompanionController` (adding `wander` and default sender targeting for `follow`).
+
+#### Gameplay, AI, Combat, Inventory & Trade Fixes (`c64adf2`)
+- **AI & RL:** Populated `ActionGraph.buildFromRegistry()` and Play-mode state fallback in `HybridPlanner`; enabled `Action.SLEEP` in `BotEventHandler.considerNightSleep`; computed risk maps in `detectAndReactPlayMode`; fixed `RLAgent` positive `riskThreshold` filtering, `bot == null` NPEs, and entity lookup; restricted respawn/retaliation tracking to bot players and fixed `PlayerRetaliationTracker` forgiveness timer resets.
+- **Combat, Geometry & Pathfinding:** Fixed inverted out-of-range ballistic pitch sign (`-42°/-40°`) and real line-of-sight checks in `RangedWeaponUtils`; aligned `ProjectileDefenseUtils` dodge range with `MEDIUM_THREAT_DISTANCE`; fixed `CombatStrategyUtils` relative distances and `bow`/`bowl` & `axe`/`pickaxe` matching; fixed 90° offset in `AutoFaceEntity.computeRelativeAngle`; changed `DangerZoneDetector` to return minimum hazard distance instead of summing; capped impossible `EXIT_WATER` rises, added `isLoaded` hazard checks, and issued continuous jump when exiting water upward.
+- **Inventory, Mining, Search & Trade:** Prevented item deletion in `BlockPlacementTool` (hotbar slot 8 swap) and `armorUtils` (returning replaced armor); keyed `SearchBlocks` cache by bot + dimension + block type and guarded unknown block IDs; treated underwater/ice fluid transitions as mining success in `MiningTool`; wired periodic `TradeListener.tickPrune`, bot-only `picker` validation, pickup delay on counter-offer drops, and main-hand evaluation for `/bot trade`; fixed reversed `String.format` arguments in `ItemHandoffHandler`.
+
+#### Cleanup & Unit Tests (`d4ba3ce`, `fd221d0`, `b5f6ecf`, `c64adf2`)
+- Removed tracked `ThinkingStateManager.class`, empty/template mixins (`ExampleMixin`, `InGameHudMixin`, `WorldRendererMixin`), `BlockSearcher.java`, root-debug `logback.xml`, obsolete `owo-lib` / `owo-sentinel` build references, and set `ai-player.mixins.json` `"required": true`.
+- Added 9 new JUnit 5 test suites (`JsonUtilsTest`, `CustomUrlValidatorTest`, `NLPProcessorZipTest`, `ThreadSafetyAndSqliteTest`, `DangerZoneDetectorTest`, `CombatMathTest`, `ItemHandoffHandlerTest`, `PromptBuilderTest`, `GeminiClientTest`) — **15 suites / 83 tests passing**.
+
+---
+
 ## November 2025
 
 ### Major Features & Improvements

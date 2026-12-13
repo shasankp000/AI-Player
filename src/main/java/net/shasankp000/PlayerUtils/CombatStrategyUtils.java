@@ -51,20 +51,10 @@ public class CombatStrategyUtils {
     public static CombatStrategy determineCombatStrategy(ServerPlayer bot, List<EntityDetails> nearbyEntities) {
         LOGGER.debug("🎯 Analyzing combat strategy for {} nearby hostile entities", nearbyEntities.size());
 
-        // Parallel execution: analyze inventory AND enemies simultaneously
-        // This utilizes multiple CPU cores for faster computation
         try {
-            java.util.concurrent.ForkJoinPool pool = java.util.concurrent.ForkJoinPool.commonPool();
-
-            // Task 1: Analyze inventory (parallel)
-            java.util.concurrent.Future<InventoryAnalysis> invFuture = pool.submit(() -> analyzeInventory(bot));
-
-            // Task 2: Analyze enemies (parallel, while inventory analysis runs)
-            java.util.concurrent.Future<EnemyAnalysis> enemyFuture = pool.submit(() -> analyzeEnemies(nearbyEntities));
-
-            // Wait for both results (fast due to parallel execution)
-            InventoryAnalysis inventory = invFuture.get(50, TimeUnit.MILLISECONDS);
-            EnemyAnalysis enemies = enemyFuture.get(50, TimeUnit.MILLISECONDS);
+            // Execute directly on the calling (server) thread to avoid off-thread inventory access
+            InventoryAnalysis inventory = analyzeInventory(bot);
+            EnemyAnalysis enemies = analyzeEnemies(nearbyEntities, bot.getX(), bot.getY(), bot.getZ());
 
             LOGGER.debug("Inventory: Ranged={}, Melee={}, Shield={}, Arrows={}",
                 inventory.hasRangedWeapon, inventory.hasMeleeWeapon, inventory.hasShield, inventory.arrowCount);
@@ -72,16 +62,40 @@ public class CombatStrategyUtils {
                 enemies.rangedCount, enemies.meleeCount, enemies.explosiveCount,
                 String.format("%.1f", enemies.averageDistance));
 
-            // Determine strategy based on analysis (fast)
             return selectOptimalStrategy(inventory, enemies);
 
-        } catch (java.util.concurrent.TimeoutException e) {
-            LOGGER.warn("Combat strategy analysis timeout - using default");
-            return new CombatStrategy("TACTICAL_RETREAT", 50.0, "none", "none", 75.0, "Analysis timeout");
         } catch (Exception e) {
             LOGGER.error("Combat strategy analysis error: {}", e.getMessage());
             return new CombatStrategy("TACTICAL_RETREAT", 50.0, "none", "none", 100.0, "Analysis error");
         }
+    }
+
+    static boolean isBowItem(String itemId, String itemName) {
+        String id = itemId != null ? itemId.toLowerCase() : "";
+        String name = itemName != null ? itemName.toLowerCase() : "";
+        if (id.contains("crossbow") || name.contains("crossbow")) return false;
+        if (id.contains("bowl") || name.contains("bowl")) return false;
+        return id.equals("minecraft:bow") || id.endsWith(":bow") || name.contains("bow");
+    }
+
+    static boolean isCrossbowItem(String itemId, String itemName) {
+        String id = itemId != null ? itemId.toLowerCase() : "";
+        String name = itemName != null ? itemName.toLowerCase() : "";
+        return id.contains("crossbow") || name.contains("crossbow");
+    }
+
+    static boolean isMeleeAxeItem(String itemId, String itemName) {
+        String id = itemId != null ? itemId.toLowerCase() : "";
+        String name = itemName != null ? itemName.toLowerCase() : "";
+        if (id.contains("pickaxe") || name.contains("pickaxe")) return false;
+        return id.contains("axe") || name.contains("axe");
+    }
+
+    static double distanceBetween(double x1, double y1, double z1, double x2, double y2, double z2) {
+        double dx = x1 - x2;
+        double dy = y1 - y2;
+        double dz = z1 - z2;
+        return Math.sqrt(dx * dx + dy * dy + dz * dz);
     }
 
     /**
@@ -115,16 +129,16 @@ public class CombatStrategyUtils {
             LOGGER.debug("Slot {}: itemName='{}', itemId='{}', count={}",
                 i, itemName, itemId, stack.getCount());
 
-            // Ranged weapons - check BOTH name and registry ID for reliability
-            if (itemName.contains("bow") || itemName.contains("crossbow") ||
-                itemId.contains("bow") || itemId.contains("crossbow")) {
+            // Ranged weapons - avoid matching "bowl" as "bow"
+            boolean isCrossbow = isCrossbowItem(itemId, itemName);
+            boolean isBow = isBowItem(itemId, itemName);
+            if (isBow || isCrossbow) {
                 analysis.hasRangedWeapon = true;
                 analysis.totalCombatItems++;
 
-                if (itemName.contains("crossbow") || itemId.contains("crossbow")) {
+                if (isCrossbow) {
                     analysis.bestRangedWeapon = "crossbow";
-                } else if ((itemName.contains("bow") || itemId.contains("bow")) &&
-                          !analysis.bestRangedWeapon.equals("crossbow")) {
+                } else if (isBow && !analysis.bestRangedWeapon.equals("crossbow")) {
                     analysis.bestRangedWeapon = "bow";
                 }
             }
@@ -134,23 +148,25 @@ public class CombatStrategyUtils {
                 analysis.arrowCount += stack.getCount();
             }
 
-            // Melee weapons (swords, axes, tridents)
-            if (itemName.contains("sword") || itemName.contains("axe") || itemName.contains("trident") ||
-                itemId.contains("sword") || itemId.contains("axe") || itemId.contains("trident")) {
+            // Melee weapons (swords, axes — excluding pickaxes, tridents)
+            boolean isSword = itemName.contains("sword") || itemId.contains("sword");
+            boolean isAxe = isMeleeAxeItem(itemId, itemName);
+            boolean isTrident = itemName.contains("trident") || itemId.contains("trident");
+            if (isSword || isAxe || isTrident) {
                 analysis.hasMeleeWeapon = true;
                 analysis.totalCombatItems++;
 
                 // Prioritize: netherite > diamond > iron > stone > wood
-                if (itemName.contains("netherite") && itemName.contains("sword")) {
+                if ((itemName.contains("netherite") || itemId.contains("netherite")) && isSword) {
                     analysis.bestMeleeWeapon = "netherite_sword";
-                } else if ((itemName.contains("diamond") && itemName.contains("sword")) &&
+                } else if ((itemName.contains("diamond") || itemId.contains("diamond")) && isSword &&
                           !analysis.bestMeleeWeapon.contains("netherite")) {
                     analysis.bestMeleeWeapon = "diamond_sword";
-                } else if ((itemName.contains("iron") && itemName.contains("sword")) &&
+                } else if ((itemName.contains("iron") || itemId.contains("iron")) && isSword &&
                           !analysis.bestMeleeWeapon.contains("diamond") &&
                           !analysis.bestMeleeWeapon.contains("netherite")) {
                     analysis.bestMeleeWeapon = "iron_sword";
-                } else if (itemName.contains("axe") && analysis.bestMeleeWeapon.equals("none")) {
+                } else if (isAxe && analysis.bestMeleeWeapon.equals("none")) {
                     analysis.bestMeleeWeapon = itemId;
                 }
             }
@@ -185,9 +201,10 @@ public class CombatStrategyUtils {
         EntityDetails closestEnemy = null;
     }
 
-    private static EnemyAnalysis analyzeEnemies(List<EntityDetails> nearbyEntities) {
+    private static EnemyAnalysis analyzeEnemies(List<EntityDetails> nearbyEntities, double botX, double botY, double botZ) {
         EnemyAnalysis analysis = new EnemyAnalysis();
         double totalDistance = 0.0;
+        double closestDistance = Double.MAX_VALUE;
 
         for (EntityDetails entity : nearbyEntities) {
             if (!entity.isHostile()) continue;
@@ -195,20 +212,14 @@ public class CombatStrategyUtils {
             analysis.totalHostile++;
             String entityType = entity.getName().toLowerCase();
 
-            // Calculate distance
-            double distance = Math.sqrt(
-                Math.pow(entity.getX(), 2) +
-                Math.pow(entity.getY(), 2) +
-                Math.pow(entity.getZ(), 2)
-            );
+            // Calculate distance relative to the bot's actual position
+            double distance = distanceBetween(entity.getX(), entity.getY(), entity.getZ(), botX, botY, botZ);
             totalDistance += distance;
 
             // Update closest enemy
-            if (analysis.closestEnemy == null || distance < Math.sqrt(
-                Math.pow(analysis.closestEnemy.getX(), 2) +
-                Math.pow(analysis.closestEnemy.getY(), 2) +
-                Math.pow(analysis.closestEnemy.getZ(), 2))) {
+            if (analysis.closestEnemy == null || distance < closestDistance) {
                 analysis.closestEnemy = entity;
+                closestDistance = distance;
             }
 
             // Categorize enemy type
@@ -220,9 +231,8 @@ public class CombatStrategyUtils {
                 analysis.meleeCount++;
             }
 
-            // Track highest threat - use dummy coordinates (0,0,0) for relative positioning
-            // The actual bot position will be passed in the combat strategy determination
-            double threat = net.shasankp000.GameAI.RLAgent.getEntityRisk(entity, 0, 0, 0);
+            double threat = net.shasankp000.GameAI.RLAgent.getEntityRisk(
+                    entity, (int) Math.floor(botX), (int) Math.floor(botY), (int) Math.floor(botZ));
             if (threat > analysis.highestThreat) {
                 analysis.highestThreat = threat;
                 analysis.mostDangerousEnemy = entityType;

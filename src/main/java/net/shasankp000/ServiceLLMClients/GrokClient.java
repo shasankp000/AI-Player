@@ -22,7 +22,7 @@ public class GrokClient implements LLMClient {
     public GrokClient(String apiKey, String modelName) {
         this.apiKey = apiKey;
         this.modelName = modelName;
-        this.client = HttpClient.newHttpClient();
+        this.client = net.shasankp000.ServiceLLMClients.SharedHttpClient.get();
     }
 
     @Override
@@ -46,10 +46,11 @@ public class GrokClient implements LLMClient {
             messages.add(userMessage);
 
             requestBody.add("messages", messages);
-            requestBody.addProperty("max_tokens", 150);
+            requestBody.addProperty("max_tokens", 1024);
 
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create("https://api.x.ai/v1/chat/completions"))
+                    .timeout(SharedHttpClient.DEFAULT_REQUEST_TIMEOUT)
                     .header("Authorization", "Bearer " + apiKey)
                     .header("Content-Type", "application/json")
                     .POST(BodyPublishers.ofString(requestBody.toString()))
@@ -84,6 +85,7 @@ public class GrokClient implements LLMClient {
         try {
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create("https://api.x.ai/v1/models"))
+                    .timeout(SharedHttpClient.SHORT_REQUEST_TIMEOUT)
                     .header("Authorization", "Bearer " + apiKey)
                     .GET()
                     .build();

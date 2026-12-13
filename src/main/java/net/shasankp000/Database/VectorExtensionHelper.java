@@ -387,6 +387,15 @@ public class VectorExtensionHelper {
     // Extension loaders
     // =========================================================================
 
+    /** Loads an extension using bind parameters so the path can never alter the SQL statement. */
+    private static void runLoadExtension(Connection conn, String path, String entryPoint) throws SQLException {
+        try (java.sql.PreparedStatement ps = conn.prepareStatement("SELECT load_extension(?, ?)")) {
+            ps.setString(1, path);
+            ps.setString(2, entryPoint);
+            ps.execute();
+        }
+    }
+
     public static void loadSqliteVector0Extension(Connection conn, Path vssDir) throws SQLException {
         String vector0FileName = sqliteVssAsset(currentPlatform()).dependencyFileName();
         Path vector0Path = vssDir.resolve(vector0FileName);
@@ -397,20 +406,18 @@ public class VectorExtensionHelper {
         }
 
         String path = vector0Path.toAbsolutePath().toString().replaceAll("\\.(dll|so|dylib)$", "");
-        path = path.replace("\\", "\\\\");
 
         try (Statement stmt = conn.createStatement()) {
-            stmt.execute("SELECT load_extension('" + path + "', 'sqlite3_vector_init');");
+            runLoadExtension(conn, path, "sqlite3_vector_init");
             LOGGER.info("✅ Loaded vector0 extension");
         }
     }
 
     public static void loadSqliteVecExtension(Connection conn, Path vecPath) throws SQLException, IOException {
         String path = vecPath.toAbsolutePath().toString()
-                .replaceAll("\\.(dll|so|dylib)$", "")
-                .replace("\\", "\\\\");
+                .replaceAll("\\.(dll|so|dylib)$", "");
         try (Statement stmt = conn.createStatement()) {
-            stmt.execute("SELECT load_extension('" + path + "', 'sqlite3_vec_init');");
+            runLoadExtension(conn, path, "sqlite3_vec_init");
             LOGGER.info("✅ Loaded sqlite-vec extension");
             ResultSet rs = stmt.executeQuery("SELECT vec_version();");
             if (rs.next()) LOGGER.info("✅ sqlite-vec version: {}", rs.getString(1));
@@ -419,10 +426,9 @@ public class VectorExtensionHelper {
 
     public static void loadSqliteVssExtension(Connection conn, Path vssPath) throws SQLException, IOException {
         String path = vssPath.toAbsolutePath().toString()
-                .replaceAll("\\.(dll|so|dylib)$", "")
-                .replace("\\", "\\\\");
+                .replaceAll("\\.(dll|so|dylib)$", "");
         try (Statement stmt = conn.createStatement()) {
-            stmt.execute("SELECT load_extension('" + path + "', 'sqlite3_vss_init');");
+            runLoadExtension(conn, path, "sqlite3_vss_init");
             LOGGER.info("✅ Loaded sqlite-vss extension");
             ResultSet rs = stmt.executeQuery("SELECT vss_version();");
             if (rs.next()) LOGGER.info("✅ sqlite-vss version: {}", rs.getString(1));
@@ -440,9 +446,15 @@ public class VectorExtensionHelper {
                 protected void xFunc() throws SQLException {
                     if (args() != 2) throw new SQLException("cosine_distance() requires exactly 2 arguments");
 
-                    double[] v1 = parseVectorLiteral(value_text(0));
-                    double[] v2 = parseVectorLiteral(value_text(1));
+                    String raw1 = value_text(0);
+                    String raw2 = value_text(1);
+                    double[] v1 = parseVectorLiteral(raw1);
+                    double[] v2 = parseVectorLiteral(raw2);
 
+                    if (v1 == null || v2 == null || v1.length == 0 || v2.length == 0) {
+                        result(1.0);
+                        return;
+                    }
                     if (v1.length != v2.length) throw new SQLException("Vector dimensions do not match");
 
                     double dot = 0.0, norm1 = 0.0, norm2 = 0.0;
@@ -455,7 +467,10 @@ public class VectorExtensionHelper {
                 }
 
                 private double[] parseVectorLiteral(String literal) {
-                    String[] parts = literal.replaceAll("[\\[\\]]", "").split(",");
+                    if (literal == null) return null;
+                    String stripped = literal.replaceAll("[\\[\\]]", "").trim();
+                    if (stripped.isEmpty()) return new double[0];
+                    String[] parts = stripped.split(",");
                     double[] vec = new double[parts.length];
                     for (int i = 0; i < parts.length; i++) vec[i] = Double.parseDouble(parts[i].trim());
                     return vec;
@@ -480,7 +495,10 @@ public class VectorExtensionHelper {
         Map<String, Path> extractedFiles = new LinkedHashMap<>();
 
         try {
-            try (InputStream in = URI.create(downloadUrl).toURL().openStream()) {
+            java.net.URLConnection conn = URI.create(downloadUrl).toURL().openConnection();
+            conn.setConnectTimeout(15_000);
+            conn.setReadTimeout(60_000);
+            try (InputStream in = conn.getInputStream()) {
                 Files.copy(in, compressedArchive, StandardCopyOption.REPLACE_EXISTING);
             }
             try (GZIPInputStream gzipIn = new GZIPInputStream(Files.newInputStream(compressedArchive));

@@ -49,10 +49,12 @@ public class WebSearchTool {
             return cached;
         }
 
+        String searchQuery = (generatedQuery == null || generatedQuery.isBlank() || generatedQuery.startsWith("❌"))
+                ? cleanQuery : generatedQuery.trim();
         String result;
         switch (AISearchConfig.PREFERRED_PROVIDER.toLowerCase()) {
-            case "gemini" -> result = geminiSearch(cleanQuery);
-            case "serper" -> result = serperSearch(cleanQuery);
+            case "gemini" -> result = geminiSearch(searchQuery);
+            case "serper" -> result = serperSearch(searchQuery);
             default -> result = "❌ No search provider configured.";
         }
 
@@ -68,29 +70,44 @@ public class WebSearchTool {
     private static String geminiSearch(String query) {
         try {
             String apiKey = AIPlayer.CONFIG.getGeminiKey();
-            if (apiKey.isBlank()) return "❌ Gemini API key is missing.";
-
-            String url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=" + apiKey;
-            String payload = """
-            {
-              "contents": [{
-                "parts": [{
-                  "text": "Please provide a factual web-style answer for this question: %s"
-                }]
-              }]
+            if (apiKey == null || apiKey.isBlank()) {
+                apiKey = AISearchConfig.GEMINI_API_KEY;
             }
-            """.formatted(query);
+            if (apiKey == null || apiKey.isBlank()) return "❌ Gemini API key is missing.";
+
+            String url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent";
+            ObjectMapper mapper = new ObjectMapper();
+            var part = mapper.createObjectNode().put("text", "Please provide a factual web-style answer for this question: " + query);
+            var contentNode = mapper.createObjectNode();
+            contentNode.putArray("parts").add(part);
+            var root0 = mapper.createObjectNode();
+            root0.putArray("contents").add(contentNode);
+            String payload = mapper.writeValueAsString(root0);
 
             HttpRequest req = HttpRequest.newBuilder()
                     .uri(URI.create(url))
+                    .timeout(Duration.ofSeconds(60))
                     .header("Content-Type", "application/json")
+                    .header("x-goog-api-key", apiKey.trim())
                     .POST(HttpRequest.BodyPublishers.ofString(payload))
                     .build();
 
             HttpResponse<String> res = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+            if (res.statusCode() != 200) {
+                return "❌ Gemini search failed (HTTP " + res.statusCode() + ").";
+            }
 
-            JsonNode root = new ObjectMapper().readTree(res.body());
-            String answer = root.at("/candidates/0/content/parts/0/text").asText();
+            JsonNode root = mapper.readTree(res.body());
+            JsonNode parts = root.at("/candidates/0/content/parts");
+            StringBuilder answerBuilder = new StringBuilder();
+            if (parts.isArray()) {
+                for (JsonNode p : parts) {
+                    if (!p.path("thought").asBoolean(false) && p.hasNonNull("text")) {
+                        answerBuilder.append(p.get("text").asText());
+                    }
+                }
+            }
+            String answer = answerBuilder.toString().trim();
 
             logger.info("🌐 Gemini result: {}", answer);
             return answer.isBlank() ? "❌ Gemini returned no answer." : answer;
@@ -107,10 +124,11 @@ public class WebSearchTool {
             if (apiKey.isBlank()) return "❌ Serper API key is missing.";
 
             String url = "https://google.serper.dev/search";
-            String payload = "{ \"q\": \"%s\" }".formatted(query);
+            String payload = new ObjectMapper().writeValueAsString(Map.of("q", query));
 
             HttpRequest req = HttpRequest.newBuilder()
                     .uri(URI.create(url))
+                    .timeout(Duration.ofSeconds(60))
                     .header("Content-Type", "application/json")
                     .header("X-API-KEY", apiKey)
                     .POST(HttpRequest.BodyPublishers.ofString(payload))

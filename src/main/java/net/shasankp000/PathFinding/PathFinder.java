@@ -248,7 +248,10 @@ public final class PathFinder {
             Vec3 target = landing.get();
             double rise = target.y - current.target.y;
             MovementType type;
-            if (current.key.water) type = MovementType.EXIT_WATER;
+            if (current.key.water) {
+                if (rise > 1.05 || rise < -3.01) continue;
+                type = MovementType.EXIT_WATER;
+            }
             else if (rise > 0.61 && rise <= 1.25) type = MovementType.JUMP_UP;
             else if (rise > EPSILON && rise <= 0.61) type = MovementType.STEP_UP;
             else if (rise >= -0.61) type = MovementType.WALK;
@@ -451,8 +454,10 @@ public final class PathFinder {
         for (int dx = -1; dx <= 1; dx++) {
             for (int dz = -1; dz <= 1; dz++) {
                 if (dx == 0 && dz == 0) continue;
-                if (world.isHazard(feet.offset(dx, 0, dz))
-                        || world.isHazard(feet.offset(dx, -1, dz))) penalty += 1.5;
+                BlockPos side = feet.offset(dx, 0, dz);
+                BlockPos below = feet.offset(dx, -1, dz);
+                if ((world.isLoaded(side) && world.isHazard(side))
+                        || (world.isLoaded(below) && world.isHazard(below))) penalty += 1.5;
             }
         }
         return penalty;

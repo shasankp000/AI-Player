@@ -16,42 +16,65 @@ public class ChartPathToBlock {
     public static String chart(ServerPlayer bot, BlockPos targetBlockPos, String blockType) {
         CommandSourceStack botSource = bot.createCommandSourceStack().withSuppressedOutput().withMaximumPermission(net.minecraft.server.permissions.PermissionSet.ALL_PERMISSIONS);
         MinecraftServer server = bot.createCommandSourceStack().getServer();
+        if (server == null) {
+            return "Server unavailable for path charting.";
+        }
         String botName = bot.getName().getString();
 
+        // Never block the server main thread with while(true) + Thread.sleep (causes a full server deadlock).
+        if (server.isSameThread()) {
+            LookController.faceBlock(bot, targetBlockPos);
+            NavigationService.navigate(bot, targetBlockPos, NavigationOptions.of(false));
+            return "Started non-blocking navigation toward " + targetBlockPos.toShortString() + ".";
+        }
 
-        // Start micro nav
-        while (true) {
+        // Worker-thread path: bounded iterations, with all MC API calls marshalled onto the server thread.
+        final int maxSteps = 100; // 5 seconds max
+        for (int step = 0; step < maxSteps; step++) {
             FoodConsumptionTool.awaitResume(bot);
 
-            // Face the block
-            LookController.faceBlock(bot, targetBlockPos);
+            java.util.concurrent.CompletableFuture<String> tickResult = new java.util.concurrent.CompletableFuture<>();
+            server.execute(() -> {
+                try {
+                    LookController.faceBlock(bot, targetBlockPos);
+                    server.getCommands().performPrefixedCommand(botSource, "/player " + botName + " move forward");
 
-            Objects.requireNonNull(server).getCommands().performPrefixedCommand(botSource, "/player " + botName + " move forward");
-
-            // If the bot collides with a block, stop
-            Vec3 nextPos = bot.position().add(bot.getViewVector(1.0f).scale(0.1));
-
-            if (bot.level().getBlockState(BlockPos.containing(nextPos)).canOcclude()) {
-                Objects.requireNonNull(server).getCommands().performPrefixedCommand(botSource, "/player " + botName + " stop");
-
-                // Check if it’s the correct block
-                BlockPos hitPos = blockDetectionUnit.detectBlocks(bot, blockType); // returns BlockPos instead of string
-                if (hitPos.equals(targetBlockPos)) {
-                    System.out.println("Bot is now in front of the target block!");
-                    return "Bot is now in front of the target block! Bot is at " + bot.blockPosition().getX() + " " + bot.blockPosition().getY() + " " + bot.blockPosition().getZ();
-                } else {
-                    System.out.println("Hit obstacle that is not target block! Need to adjust.");
-                    return "Hit obstacle that is not target block! Need to adjust.";
+                    Vec3 nextPos = bot.position().add(bot.getViewVector(1.0f).scale(0.1));
+                    if (bot.level().getBlockState(BlockPos.containing(nextPos)).canOcclude()) {
+                        server.getCommands().performPrefixedCommand(botSource, "/player " + botName + " stop");
+                        BlockPos hitPos = blockDetectionUnit.detectBlocks(bot, blockType);
+                        if (hitPos != null && hitPos.equals(targetBlockPos)) {
+                            tickResult.complete("Bot is now in front of the target block! Bot is at "
+                                    + bot.blockPosition().getX() + " " + bot.blockPosition().getY() + " " + bot.blockPosition().getZ());
+                        } else {
+                            tickResult.complete("Hit obstacle that is not target block! Need to adjust.");
+                        }
+                        return;
+                    }
+                    tickResult.complete(null);
+                } catch (Exception e) {
+                    tickResult.complete("Path charting error: " + e.getMessage());
                 }
-            }
+            });
 
-            // Sleep for a short tick (pseudo)
             try {
+                String outcome = tickResult.get(2, java.util.concurrent.TimeUnit.SECONDS);
+                if (outcome != null) {
+                    return outcome;
+                }
                 Thread.sleep(50);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
+                server.execute(() -> server.getCommands().performPrefixedCommand(botSource, "/player " + botName + " stop"));
+                return "Path charting interrupted.";
+            } catch (Exception e) {
+                server.execute(() -> server.getCommands().performPrefixedCommand(botSource, "/player " + botName + " stop"));
+                return "Path charting timed out.";
             }
         }
+
+        server.execute(() -> server.getCommands().performPrefixedCommand(botSource, "/player " + botName + " stop"));
+        return "Timed out approaching target block at " + targetBlockPos.toShortString() + ".";
     }
 
 }

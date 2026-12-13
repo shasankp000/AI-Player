@@ -23,7 +23,7 @@ import java.util.List;
 public class OllamaAPIHelper {
     private static final Logger LOGGER = LoggerFactory.getLogger("ai-player-ollama-helper");
     private static final Gson gson = new Gson();
-    private static final HttpClient httpClient = HttpClient.newHttpClient();
+    private static final HttpClient httpClient = net.shasankp000.ServiceLLMClients.SharedHttpClient.get();
 
     /**
      * Sends a chat request with thinking mode enabled

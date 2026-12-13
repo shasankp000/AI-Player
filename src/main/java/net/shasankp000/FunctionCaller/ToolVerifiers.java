@@ -28,6 +28,16 @@ public class ToolVerifiers {
         VerificationResult verify(Map<String, String> params, Map<String, Object> sharedState, ServerPlayer bot);
     }
 
+    private static Object firstPresent(Map<String, Object> state, String... keys) {
+        for (String key : keys) {
+            Object value = state.get(key);
+            if (value != null) {
+                return value;
+            }
+        }
+        return null;
+    }
+
     // Registry of verifiers per function (extend as needed)
     public static final Map<String, StateVerifier> VERIFIER_REGISTRY = Map.of(
             "goTo", (params, state, bot) -> {
@@ -81,7 +91,7 @@ public class ToolVerifiers {
                 return new VerificationResult(success, Map.of("status", status != null ? status : "unknown"));
             },
             "getOxygenLevel", (params, state, bot) -> {
-                Object levelObj = state.get("bot.oxygenLevel");  // Based on your original code
+                Object levelObj = firstPresent(state, "oxygenLevel", "bot.oxygenLevel");
                 if (!(levelObj instanceof Number)) return new VerificationResult(false, Map.of("error", "Missing or invalid oxygen level"));
                 double level = ((Number) levelObj).doubleValue();
                 boolean success = level >= 0;
@@ -90,7 +100,7 @@ public class ToolVerifiers {
                 return new VerificationResult(success, Map.of("level", level));
             },
             "getHungerLevel", (params, state, bot) -> {
-                Object levelObj = state.get("bot.hungerLevel");
+                Object levelObj = firstPresent(state, "hungerLevel", "bot.hungerLevel");
                 if (!(levelObj instanceof Number)) return new VerificationResult(false, Map.of("error", "Missing or invalid hunger level"));
                 double level = ((Number) levelObj).doubleValue();
                 boolean success = level >= 0;
@@ -98,7 +108,7 @@ public class ToolVerifiers {
                 return new VerificationResult(success, Map.of("level", level));
             },
             "getHealthLevel", (params, state, bot) -> {
-                Object levelObj = state.get("bot.healthLevel");
+                Object levelObj = firstPresent(state, "healthLevel", "bot.healthLevel");
                 if (!(levelObj instanceof Number)) return new VerificationResult(false, Map.of("error", "Missing or invalid health level"));
                 double level = ((Number) levelObj).doubleValue();
                 boolean success = level >= 0;
@@ -126,7 +136,14 @@ public class ToolVerifiers {
                 String blockType = (String) state.get("lastPlacedBlock.type");
 
                 if (!(xObj instanceof Number) || !(yObj instanceof Number) || !(zObj instanceof Number)) {
-                    return new VerificationResult(false, Map.of("error", "Missing or invalid placement position in state"));
+                    // placeBlock does not publish its result to shared state; fall back to the requested coordinates.
+                    try {
+                        xObj = Integer.parseInt(params.getOrDefault("x", "").trim());
+                        yObj = Integer.parseInt(params.getOrDefault("y", "").trim());
+                        zObj = Integer.parseInt(params.getOrDefault("z", "").trim());
+                    } catch (NumberFormatException e) {
+                        return new VerificationResult(false, Map.of("error", "Missing or invalid placement position in state"));
+                    }
                 }
 
                 int targetX = ((Number) xObj).intValue();

@@ -50,12 +50,10 @@ public class ConfigManager extends Screen {
         searchField.setHint(Component.nullToEmpty("Search models..."));
         searchField.setResponder(this::onSearchChanged);
         this.addRenderableWidget(searchField);
-        this.addWidget(searchField);
 
         int dropdownY = topMargin + spacing + 10;
         dropdownMenuWidget = new DropdownMenuWidget(centerX - fieldWidth / 2, dropdownY, fieldWidth, fieldHeight, Component.nullToEmpty("List of available models"), filteredModels);
         this.dropdownMenuWidget = dropdownMenuWidget;
-        this.addWidget(dropdownMenuWidget);
 
         int buttonY = this.height - 40;
         int buttonSpacing = buttonWidth + 20;
@@ -170,7 +168,7 @@ public class ConfigManager extends Screen {
         System.out.println("Selected model: " + modelName);
         AIPlayer.CONFIG.setSelectedLanguageModel(modelName);
         AIPlayer.CONFIG.save();
-        configNetworkManager.sendSaveConfigPacket(modelName);
+        net.shasankp000.Network.ClientConfigNetworkManager.sendSaveConfigPacket(modelName);
 
         // Restored the indicator screen refresh logic
         onClose();

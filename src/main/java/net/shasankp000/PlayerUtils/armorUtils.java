@@ -29,12 +29,19 @@ public class armorUtils {
 
             // Equip the armor if it's better than what's currently equipped
             if (!bestArmor.isEmpty() && (equippedArmor.isEmpty() || isBetterArmor(bestArmor, equippedArmor))) {
-                bot.setItemSlot(slot, bestArmor);
-                inventory.removeItem(bestArmor); // Remove the equipped armor from inventory
-                System.out.println("Equipped " + bestArmor.getHoverName().getString() + " in slot " + slot.getName());
+                ItemStack previousArmor = equippedArmor.copy();
+                ItemStack toEquip = bestArmor.copy();
+                inventory.removeItem(bestArmor); // Remove the newly equipped armor from inventory first
+                bot.setItemSlot(slot, toEquip);
+                if (!previousArmor.isEmpty() && !inventory.add(previousArmor)) {
+                    // Never destroy old armor if inventory is completely full
+                    bot.level().addFreshEntity(new net.minecraft.world.entity.item.ItemEntity(
+                            bot.level(), bot.getX(), bot.getY() + 0.5, bot.getZ(), previousArmor));
+                }
+                System.out.println("Equipped " + toEquip.getHoverName().getString() + " in slot " + slot.getName());
 
                 // Add this update to the list for notifying clients
-                equipmentUpdates.add(new Pair<>(slot, bestArmor)); // Use com.mojang.datafixers.util.Pair
+                equipmentUpdates.add(new Pair<>(slot, toEquip));
 
             }
         }

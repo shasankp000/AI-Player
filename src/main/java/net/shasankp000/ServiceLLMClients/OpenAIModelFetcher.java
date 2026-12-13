@@ -16,7 +16,7 @@ public class OpenAIModelFetcher implements ModelFetcher {
     private final HttpClient client;
 
     public OpenAIModelFetcher() {
-        this.client = HttpClient.newHttpClient();
+        this.client = net.shasankp000.ServiceLLMClients.SharedHttpClient.get();
     }
 
     @Override
@@ -29,6 +29,7 @@ public class OpenAIModelFetcher implements ModelFetcher {
         try {
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create("https://api.openai.com/v1/models"))
+                    .timeout(SharedHttpClient.SHORT_REQUEST_TIMEOUT)
                     .header("Authorization", "Bearer " + apiKey)
                     .GET()
                     .build();
@@ -43,8 +44,14 @@ public class OpenAIModelFetcher implements ModelFetcher {
                     JsonObject modelObject = modelElement.getAsJsonObject();
                     String modelId = modelObject.get("id").getAsString();
 
-                    // Optional: Filter for relevant models (e.g., chat models)
-                    if (modelId.startsWith("gpt-")) {
+                    // Include chat & reasoning models (gpt-*, o1*, o3*, o4*, chatgpt-*), exclude non-chat endpoints
+                    String lower = modelId.toLowerCase();
+                    boolean isChatFamily = lower.startsWith("gpt-") || lower.startsWith("o1")
+                            || lower.startsWith("o3") || lower.startsWith("o4") || lower.startsWith("chatgpt-");
+                    boolean isNonChat = lower.contains("embed") || lower.contains("audio") || lower.contains("tts")
+                            || lower.contains("whisper") || lower.contains("dall-e") || lower.contains("moderation")
+                            || lower.contains("realtime") || lower.contains("transcribe");
+                    if (isChatFamily && !isNonChat) {
                         modelList.add(modelId);
                     }
                 }

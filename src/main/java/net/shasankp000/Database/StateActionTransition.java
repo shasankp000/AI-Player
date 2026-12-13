@@ -112,7 +112,7 @@ public class StateActionTransition implements Serializable {
     public static List<StateActionTransition> loadQTableInChunks(String filePath) throws IOException, ClassNotFoundException {
         List<StateActionTransition> transitions = new ArrayList<>();
 
-        try (ObjectInputStream ois = new ObjectInputStream(new FileInputStream(filePath))) {
+        try (ObjectInputStream ois = SafeObjectInput.open(new FileInputStream(filePath))) {
             while (true) {
                 try {
                     StateActionTransition transition = (StateActionTransition) ois.readObject();

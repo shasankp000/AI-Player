@@ -31,7 +31,7 @@ public class GenericEmbeddingClient implements EmbeddingClient {
         this.modelName = modelName != null && !modelName.isEmpty() ? modelName : DEFAULT_MODEL;
         // Ensure the URL ends with /embeddings
         this.apiUrl = apiUrl.endsWith("/embeddings") ? apiUrl : apiUrl + "/embeddings";
-        this.client = HttpClient.newHttpClient();
+        this.client = net.shasankp000.ServiceLLMClients.SharedHttpClient.get();
     }
 
     @Override

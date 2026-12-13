@@ -96,48 +96,7 @@ public class NLPProcessor {
                 net.shasankp000.Overlay.NLPDownloadProgressManager.updateProgress("Downloading BERT NLP model...", currentStepNum);
                 LOGGER.info("📥 BERT NLP model not found — downloading for first-time setup...");
 
-                try (InputStream in = URI.create(bertModelURL).toURL().openStream()) {
-                    Files.copy(in, torchZipFile, StandardCopyOption.REPLACE_EXISTING);
-                }
-
-                // Validate file integrity
-                String hash = sha256Hex(torchZipFile);
-
-                if (!hash.equalsIgnoreCase(bertModelExpectedHash)) {
-
-                    while (currentRetry<=maxRetries) {
-                        currentRetry+=1;
-
-                        LOGGER.warn("⚠️ BERT NLP model hash mismatch! Re-downloading....");
-                        net.shasankp000.Overlay.NLPDownloadProgressManager.updateProgress("Verifying BERT model (retry " + currentRetry + ")...", currentStepNum);
-
-                        Files.deleteIfExists(torchZipFile);
-
-                        try (InputStream in = URI.create(bertModelURL).toURL().openStream()) {
-                            Files.copy(in, torchZipFile, StandardCopyOption.REPLACE_EXISTING);
-                        }
-
-                        LOGGER.info("✅ BERT NLP model re-downloaded to {}", torchZipFile);
-
-                        if (!hash.equalsIgnoreCase(bertModelExpectedHash)) {
-                            continue;
-                        }
-                        else {
-                            break;
-                        }
-                    }
-
-                    if (currentRetry == maxRetries) {
-                        LOGGER.error("Error! Max retries reached and NLP models are still not downloaded. Please check your internet connection or contact developer.");
-                        net.shasankp000.Overlay.NLPDownloadProgressManager.setError("BERT model download failed");
-                        throw new IOException("Max retries reached for BERT model and checksum still mismatch");
-                    }
-
-
-                }
-                else {
-                    LOGGER.info("✅ BERT NLP model file at 100% integrity.");
-                }
+                downloadAndVerify(bertModelURL, torchZipFile, bertModelExpectedHash, "BERT", maxRetries, currentStepNum);
 
                 currentRetry = 0; // reset to zero
 
@@ -155,49 +114,7 @@ public class NLPProcessor {
                 net.shasankp000.Overlay.NLPDownloadProgressManager.updateProgress("Downloading CART NLP model...", currentStepNum);
                 LOGGER.info("📥 CART NLP model not found — downloading for first-time setup...");
 
-                try (InputStream in = URI.create(cartZipURL).toURL().openStream()) {
-                    Files.copy(in, cartZipFile, StandardCopyOption.REPLACE_EXISTING);
-                }
-
-                LOGGER.info("✅ CART NLP model downloaded to {}", cartZipFile);
-
-
-                // Validate file integrity
-                String hash = sha256Hex(cartZipFile);
-
-                if (!hash.equalsIgnoreCase(cartExpectedHash)) {
-
-                    while (currentRetry <= maxRetries) {
-                        currentRetry += 1;
-
-                        LOGGER.warn("⚠️ CART NLP model hash mismatch! Re-downloading....");
-                        net.shasankp000.Overlay.NLPDownloadProgressManager.updateProgress("Verifying CART model (retry " + currentRetry + ")...", currentStepNum);
-
-                        Files.deleteIfExists(cartZipFile);
-
-                        try (InputStream in = URI.create(cartZipURL).toURL().openStream()) {
-                            Files.copy(in, cartZipFile, StandardCopyOption.REPLACE_EXISTING);
-                        }
-
-                        LOGGER.info("✅ CART NLP model re-downloaded to {}", cartZipFile);
-
-                        if (!hash.equalsIgnoreCase(cartExpectedHash)) {
-                            continue;
-                        } else {
-                            break;
-                        }
-                    }
-
-                    if (currentRetry == maxRetries) {
-                        LOGGER.error("Error! Max retries reached and NLP models are still not downloaded. Please check your internet connection or contact developer.");
-                        net.shasankp000.Overlay.NLPDownloadProgressManager.setError("CART model download failed");
-                        throw new IOException("Max retries reached for CART model and checksum still mismatch");
-                    }
-
-
-                } else {
-                    LOGGER.info("✅ CART NLP model file at 100% integrity.");
-                }
+                downloadAndVerify(cartZipURL, cartZipFile, cartExpectedHash, "CART", maxRetries, currentStepNum);
             }
             else {
                 LOGGER.info("CART files already exist! Skipping download....");
@@ -250,48 +167,7 @@ public class NLPProcessor {
                 net.shasankp000.Overlay.NLPDownloadProgressManager.updateProgress("Downloading LIDSNet model...", currentStepNum);
                 LOGGER.info("📥 LIDSNet NLP model not found — downloading for first-time setup...");
 
-                try (InputStream in = URI.create(LIDSNetModelURL).toURL().openStream()) {
-                    Files.copy(in, LidsNETZipFile, StandardCopyOption.REPLACE_EXISTING);
-                }
-
-                // Validate file integrity
-                String hash = sha256Hex(LidsNETZipFile);
-
-                if (!hash.equalsIgnoreCase(LIDSNetExpectedHash)) {
-
-                    while (currentRetry<=maxRetries) {
-                        currentRetry+=1;
-
-                        LOGGER.warn("⚠️ LIDSNet NLP model hash mismatch! Re-downloading....");
-                        net.shasankp000.Overlay.NLPDownloadProgressManager.updateProgress("Verifying LIDSNet (retry " + currentRetry + ")...", currentStepNum);
-
-                        Files.deleteIfExists(LidsNETZipFile);
-
-                        try (InputStream in = URI.create(LIDSNetModelURL).toURL().openStream()) {
-                            Files.copy(in, LidsNETZipFile, StandardCopyOption.REPLACE_EXISTING);
-                        }
-
-                        LOGGER.info("✅ LIDSNet NLP model re-downloaded to {}", LidsNETZipFile);
-
-                        if (!hash.equalsIgnoreCase(LIDSNetExpectedHash)) {
-                            continue;
-                        }
-                        else {
-                            break;
-                        }
-                    }
-
-                    if (currentRetry == maxRetries) {
-                        LOGGER.error("Error! Max retries reached and NLP models are still not downloaded. Please check your internet connection or contact developer.");
-                        net.shasankp000.Overlay.NLPDownloadProgressManager.setError("LIDSNet download failed");
-                        throw new IOException("Max retries reached for LIDSNet model and checksum still mismatch");
-                    }
-
-
-                }
-                else {
-                    LOGGER.info("✅ LIDSNet NLP model file at 100% integrity.");
-                }
+                downloadAndVerify(LIDSNetModelURL, LidsNETZipFile, LIDSNetExpectedHash, "LIDSNet", maxRetries, currentStepNum);
 
                 currentRetry = 0; // reset to zero
 
@@ -309,18 +185,7 @@ public class NLPProcessor {
                 currentStepNum++;
                 net.shasankp000.Overlay.NLPDownloadProgressManager.updateProgress("Extracting BERT model...", currentStepNum);
                 System.out.println("Extracting distilBERT PyTorch[TorchScript] model...");
-                try (ZipInputStream zis = new ZipInputStream(new FileInputStream(torchZipFile.toFile()))) {
-                    ZipEntry entry;
-                    while ((entry = zis.getNextEntry()) != null) {
-                        Path filePath = modelDir.resolve(entry.getName());
-                        if (entry.isDirectory()) {
-                            Files.createDirectories(filePath);
-                        } else {
-                            Files.createDirectories(filePath.getParent());
-                            Files.copy(zis, filePath, StandardCopyOption.REPLACE_EXISTING);
-                        }
-                    }
-                }
+                extractZipSafely(torchZipFile, modelDir);
             }
 
             else {
@@ -333,18 +198,7 @@ public class NLPProcessor {
                 currentStepNum++;
                 net.shasankp000.Overlay.NLPDownloadProgressManager.updateProgress("Extracting CART model...", currentStepNum);
                 System.out.println("Extracting CART files...");
-                try (ZipInputStream zis = new ZipInputStream(new FileInputStream(cartZipFile.toFile()))) {
-                    ZipEntry entry;
-                    while ((entry = zis.getNextEntry()) != null) {
-                        Path filePath = cartDir.resolve(entry.getName());
-                        if (entry.isDirectory()) {
-                            Files.createDirectories(filePath);
-                        } else {
-                            Files.createDirectories(filePath.getParent());
-                            Files.copy(zis, filePath, StandardCopyOption.REPLACE_EXISTING);
-                        }
-                    }
-                }
+                extractZipSafely(cartZipFile, cartDir);
             }
             else {
                 LOGGER.warn("Error, file {} doesn't exist for extraction! Ignore if already extracted previously.", cartZipFile);
@@ -356,18 +210,7 @@ public class NLPProcessor {
                 currentStepNum++;
                 net.shasankp000.Overlay.NLPDownloadProgressManager.updateProgress("Extracting LIDSNet model...", currentStepNum);
                 System.out.println("Extracting LIDSNet PyTorch[TorchScript] model... ");
-                try (ZipInputStream zis = new ZipInputStream(new FileInputStream(LidsNETZipFile.toFile()))) {
-                    ZipEntry entry;
-                    while ((entry = zis.getNextEntry()) != null) {
-                        Path filePath = LidsNetModelDir.resolve(entry.getName());
-                        if (entry.isDirectory()) {
-                            Files.createDirectories(filePath);
-                        } else {
-                            Files.createDirectories(filePath.getParent());
-                            Files.copy(zis, filePath, StandardCopyOption.REPLACE_EXISTING);
-                        }
-                    }
-                }
+                extractZipSafely(LidsNETZipFile, LidsNetModelDir);
             }
             else {
                 LOGGER.warn("Error, file {} doesn't exist for extraction! Ignore if already extracted previously.", cartZipFile);
@@ -390,6 +233,67 @@ public class NLPProcessor {
         } catch (IOException e) {
             LOGGER.error("❌ Failed to ensure NLP model: {}", e.getMessage(), e);
             net.shasankp000.Overlay.NLPDownloadProgressManager.setError("Failed to download NLP models");
+        }
+    }
+
+    /**
+     * Downloads {@code url} into {@code target} and verifies its SHA-256 digest. The digest is
+     * recomputed after every attempt; at most {@code maxRetries} extra attempts are made. On
+     * persistent mismatch the file is deleted and an {@link IOException} is thrown so a corrupted
+     * archive is never extracted.
+     */
+    private static void downloadAndVerify(String url, Path target, String expectedHash, String label,
+                                          int maxRetries, int stepNum) throws IOException {
+        int attempts = 0;
+        while (true) {
+            Files.deleteIfExists(target);
+            java.net.URLConnection connection = URI.create(url).toURL().openConnection();
+            connection.setConnectTimeout(15_000);
+            connection.setReadTimeout(60_000);
+            try (InputStream in = connection.getInputStream()) {
+                Files.copy(in, target, StandardCopyOption.REPLACE_EXISTING);
+            }
+
+            String actual = sha256Hex(target);
+            if (actual.equalsIgnoreCase(expectedHash)) {
+                LOGGER.info("✅ {} NLP model downloaded to {} (checksum verified)", label, target);
+                return;
+            }
+
+            attempts++;
+            LOGGER.warn("⚠️ {} NLP model hash mismatch (attempt {}/{})", label, attempts, maxRetries + 1);
+            if (attempts > maxRetries) {
+                Files.deleteIfExists(target);
+                LOGGER.error("Max retries reached for {} model and checksum still mismatches. Check your connection or contact the developer.", label);
+                net.shasankp000.Overlay.NLPDownloadProgressManager.setError(label + " model download failed");
+                throw new IOException("Max retries reached for " + label + " model and checksum still mismatch");
+            }
+            net.shasankp000.Overlay.NLPDownloadProgressManager.updateProgress(
+                    "Verifying " + label + " model (retry " + attempts + ")...", stepNum);
+        }
+    }
+
+    /**
+     * Extracts {@code zipFile} into {@code targetDir}, rejecting any entry that would resolve outside
+     * of the target directory (Zip Slip).
+     */
+    static void extractZipSafely(Path zipFile, Path targetDir) throws IOException {
+        Path normalizedTarget = targetDir.toAbsolutePath().normalize();
+        Files.createDirectories(normalizedTarget);
+        try (ZipInputStream zis = new ZipInputStream(new BufferedInputStream(Files.newInputStream(zipFile)))) {
+            ZipEntry entry;
+            while ((entry = zis.getNextEntry()) != null) {
+                Path filePath = normalizedTarget.resolve(entry.getName()).normalize();
+                if (!filePath.startsWith(normalizedTarget)) {
+                    throw new IOException("Blocked zip entry outside target directory: " + entry.getName());
+                }
+                if (entry.isDirectory()) {
+                    Files.createDirectories(filePath);
+                } else {
+                    Files.createDirectories(filePath.getParent());
+                    Files.copy(zis, filePath, StandardCopyOption.REPLACE_EXISTING);
+                }
+            }
         }
     }
 
@@ -433,13 +337,68 @@ public class NLPProcessor {
     // Primary local prediction entry
     // -------------------------------
 
+    private static final Object NLP_CACHE_LOCK = new Object();
+    private static volatile CartClassifier cachedCartClassifier;
+    private static volatile OpenNLPProcessor cachedOpenNLP;
+    private static volatile List<String> cachedLidsNetClassNames;
+    private static volatile List<String> cachedLidsNetFeatureNames;
+
+    public static void clearCachedModels() {
+        synchronized (NLP_CACHE_LOCK) {
+            cachedCartClassifier = null;
+            cachedOpenNLP = null;
+            cachedLidsNetClassNames = null;
+            cachedLidsNetFeatureNames = null;
+        }
+    }
+
+    private static CartClassifier getOrLoadCartClassifier(Path cartDir) throws IOException {
+        CartClassifier existing = cachedCartClassifier;
+        if (existing != null) return existing;
+        synchronized (NLP_CACHE_LOCK) {
+            if (cachedCartClassifier == null) {
+                File vocabFile = cartDir.resolve("cart_vectorizer_vocab.json").toFile();
+                File labelFile = cartDir.resolve("cart_class_labels.json").toFile();
+                File treeFile = cartDir.resolve("cart_tree.json").toFile();
+                cachedCartClassifier = new CartClassifier(treeFile, labelFile, vocabFile);
+            }
+            return cachedCartClassifier;
+        }
+    }
+
+    private static OpenNLPProcessor getOrLoadOpenNLP(Path openNlpModelsDir) throws IOException {
+        OpenNLPProcessor existing = cachedOpenNLP;
+        if (existing != null) return existing;
+        synchronized (NLP_CACHE_LOCK) {
+            if (cachedOpenNLP == null) {
+                cachedOpenNLP = new OpenNLPProcessor(openNlpModelsDir.toString());
+            }
+            return cachedOpenNLP;
+        }
+    }
+
+    private static void ensureLidsNetMetadataLoaded(Path actualLidsNetModelDir) throws IOException {
+        if (cachedLidsNetClassNames != null && cachedLidsNetFeatureNames != null) return;
+        synchronized (NLP_CACHE_LOCK) {
+            if (cachedLidsNetClassNames == null || cachedLidsNetFeatureNames == null) {
+                ObjectMapper mapper = new ObjectMapper();
+                JsonNode root = mapper.readTree(actualLidsNetModelDir.resolve("lidsnet_feature_map.json").toFile());
+                TreeMap<Integer, String> classIdxMap = new TreeMap<>();
+                root.get("idx2label").fields().forEachRemaining(entry ->
+                        classIdxMap.put(Integer.parseInt(entry.getKey()), entry.getValue().asText())
+                );
+                List<String> features = new ArrayList<>();
+                root.get("features").forEach(f -> features.add(f.asText()));
+                cachedLidsNetClassNames = List.copyOf(classIdxMap.values());
+                cachedLidsNetFeatureNames = List.copyOf(features);
+            }
+        }
+    }
+
     public static Intent getIntention(String userPrompt) {
         Path configDir = FabricLoader.getInstance().getConfigDir();
         Path modelDir = configDir.resolve("ai-player/NLPModels");
         Path cartDir = modelDir.resolve("cart_files");
-        Path vocabFilePath = cartDir.resolve("cart_vectorizer_vocab.json");
-        Path labelsFilePath = cartDir.resolve("cart_class_labels.json");
-        Path treeFilePath = cartDir.resolve("cart_tree.json");
         Path openNlpModelsDir = modelDir.resolve("OpenNLPModels");
         Path LidsNetModelDir = modelDir.resolve("LIDSNet_torchscript/");
 
@@ -450,11 +409,7 @@ public class NLPProcessor {
         CartClassifier cartClassifier = null;
 
         try {
-            File vocabFile = vocabFilePath.toFile();
-            File labelFile = labelsFilePath.toFile();
-            File treeFile = treeFilePath.toFile();
-
-            cartClassifier = new CartClassifier(treeFile, labelFile, vocabFile);
+            cartClassifier = getOrLoadCartClassifier(cartDir);
         } catch (IOException e) {
             LOGGER.error("Error initializing CART classifier! {}", e.getMessage());
         }
@@ -495,27 +450,18 @@ public class NLPProcessor {
 
         try {
 
-            // --- 1. Load Feature Map JSON ---
-            ObjectMapper mapper = new ObjectMapper();
+            // --- 1. Load cached Feature Map JSON ---
             Path actualLidsNetModelDir = LidsNetModelDir.resolve("LIDSNet_torchscript/");
-            JsonNode root = mapper.readTree(new File(actualLidsNetModelDir.resolve("lidsnet_feature_map.json").toString()));
+            ensureLidsNetMetadataLoaded(actualLidsNetModelDir);
+            List<String> classNames = cachedLidsNetClassNames;
+            List<String> featureNames = cachedLidsNetFeatureNames;
 
-            // Class label index map
-            TreeMap<Integer, String> classIdxMap = new TreeMap<>();
-            root.get("idx2label").fields().forEachRemaining(entry ->
-                    classIdxMap.put(Integer.parseInt(entry.getKey()), entry.getValue().asText())
-            );
-            List<String> classNames = new ArrayList<>(classIdxMap.values());
-
-            // Feature names
-            List<String> featureNames = new ArrayList<>();
-            root.get("features").forEach(f -> featureNames.add(f.asText()));
-
-            // --- 2. Initialize NLP processor ---
-            OpenNLPProcessor openNLP = new OpenNLPProcessor(openNlpModelsDir.toString());
-
-            // --- 3. Analyze user input ---
-            List<OpenNLPProcessor.TokenInfo> tokens = openNLP.analyze(userPrompt);
+            // --- 2 & 3. Analyze user input with cached OpenNLP processor (synchronized; OpenNLP taggers are not thread-safe) ---
+            OpenNLPProcessor openNLP = getOrLoadOpenNLP(openNlpModelsDir);
+            List<OpenNLPProcessor.TokenInfo> tokens;
+            synchronized (NLP_CACHE_LOCK) {
+                tokens = openNLP.analyze(userPrompt);
+            }
 
             // --- 4. Build symbolic feature set ---
             Set<String> presentFeatures = new HashSet<>();

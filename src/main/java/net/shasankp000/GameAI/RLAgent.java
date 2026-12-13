@@ -75,7 +75,6 @@ public class RLAgent {
         Map<Action, Double> viableActions = riskMap.entrySet().stream()
                 .filter(entry -> podMap.getOrDefault(entry.getKey(), 0.0) < podThreshold)
                 .filter(entry -> entry.getValue() < riskThreshold)
-                .filter(entry -> entry.getValue() < 0.0)
                 .filter(entry -> entry.getValue() != 0.0)
                 .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
 
@@ -183,7 +182,6 @@ public class RLAgent {
         Map<Action, Double> viableActions = riskMap.entrySet().stream()
                 .filter(entry -> podMap.getOrDefault(entry.getKey(), 0.0) < podThreshold) // Exclude actions with high PoD
                 .filter(entry -> entry.getValue() < riskThreshold) // Include actions below the adjusted risk threshold
-                .filter(entry -> entry.getValue() < 0.0) // including actions with negative risk, widening the exploration space a bit
                 .filter(entry -> entry.getValue() != 0.0) // don't include absolutely pointless actions.
                 .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
 
@@ -272,10 +270,10 @@ public class RLAgent {
         }
 
         // Calculate projectile threat risk (applies to all actions)
-        // Detect incoming projectiles and calculate threat level
         double projectileThreatRisk = 0.0;
-        List<ProjectileDefenseUtils.IncomingProjectile> incomingProjectiles =
-            ProjectileDefenseUtils.detectIncomingProjectilesSafe(bot);
+        List<ProjectileDefenseUtils.IncomingProjectile> incomingProjectiles = (bot != null)
+                ? ProjectileDefenseUtils.detectIncomingProjectilesSafe(bot)
+                : Collections.emptyList();
 
         if (!incomingProjectiles.isEmpty()) {
             projectileThreatRisk = ProjectileDefenseUtils.calculateProjectileThreatRisk(incomingProjectiles);
@@ -286,20 +284,20 @@ public class RLAgent {
         Map<String, MobThreatEvaluator.MobThreatInfo> mobThreatMap = new HashMap<>();
         double creeperThreatBonus = 0.0;
 
-        // Collect all nearby entities for evaluation
+        // Collect real nearby hostile entities directly when bot is available (guarding bot == null for offline estimateRisk)
         List<net.minecraft.world.entity.Entity> nearbyActualEntities = new ArrayList<>();
-        for (EntityDetails entityDetails : nearbyEntities) {
-            if (entityDetails.isHostile()) {
-                // Get actual entity reference - use proper entity lookup
-                net.minecraft.world.entity.Entity actualEntity = bot.level().getEntity(entityDetails.hashCode());
-                if (actualEntity != null) {
+        if (bot != null) {
+            for (net.minecraft.world.entity.Entity actualEntity : net.shasankp000.Entity.AutoFaceEntity.detectNearbyEntities(bot, 32.0)) {
+                boolean isHostile = actualEntity instanceof net.minecraft.world.entity.monster.Monster
+                        || actualEntity instanceof net.minecraft.world.entity.monster.cubemob.Slime
+                        || (actualEntity instanceof net.minecraft.world.entity.player.Player p
+                            && !p.getUUID().equals(bot.getUUID())
+                            && net.shasankp000.PlayerUtils.PlayerRetaliationTracker.isPlayerHostile(bot, p));
+                if (isHostile) {
                     nearbyActualEntities.add(actualEntity);
-
                     MobThreatEvaluator.MobThreatInfo mobThreat = MobThreatEvaluator.evaluateMobThreat(actualEntity, bot);
                     if (mobThreat != null) {
                         mobThreatMap.put(actualEntity.getStringUUID(), mobThreat);
-
-                        // Track creeper-specific phase threats
                         if (mobThreat.creeperPhase != null) {
                             creeperThreatBonus += mobThreat.phaseThreat;
                         }
@@ -309,7 +307,7 @@ public class RLAgent {
         }
 
         // Use utility method to check for critical creeper threats
-        boolean hasCriticalCreeperThreat = MobThreatEvaluator.hasCriticalCreeperThreat(nearbyActualEntities, bot);
+        boolean hasCriticalCreeperThreat = (bot != null) && MobThreatEvaluator.hasCriticalCreeperThreat(nearbyActualEntities, bot);
 
         if (creeperThreatBonus > 0) {
             System.out.println("🧨 Creeper threat bonus applied: +" + String.format("%.1f", creeperThreatBonus) + " risk");
@@ -1991,7 +1989,7 @@ public class RLAgent {
         if (state.getDistanceToHostileEntity() < 5.0 && !state.getNearbyEntities().isEmpty()) {
             expectedDamage = state.getNearbyEntities().stream()
                 .filter(EntityDetails::isHostile)
-                .mapToDouble(e -> getEntityRisk(e, 0, 0, 0) * 0.5)
+                .mapToDouble(e -> getEntityRisk(e, state.getBotX(), state.getBotY(), state.getBotZ()) * 0.5)
                 .sum();
         }
 

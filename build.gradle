@@ -110,20 +110,16 @@ dependencies {
 	include "ai.djl.pytorch:pytorch-model-zoo:0.29.0"
 	include 'org.apache.opennlp:opennlp-tools:2.5.5'
 
-	dependencies {
-		implementation fileTree(dir: 'libs', include: ['*.jar'])
-	}
+	implementation fileTree(dir: 'libs', include: ['*.jar'])
 }
 
 shadowJar {
 	dependencies {
 		include(dependency('com.fasterxml.jackson.core:jackson-databind'))
-		include(dependency("io.wispforest:owo-sentinel:0.12.15.4+1.21"))
 		include(dependency("com.github.amithkoujalgi:ollama4j:1.0.77"))
 	}
 	relocate 'com.fasterxml.jackson', 'net.shasankp000.relocated.com.fasterxml.jackson'
-	relocate 'io.wispforest:owo-sentinel', 'net.shasankp000.relocated.io.wispforest:owo-sentinel'
-	relocate 'com.github.amithkoujalgi', 'net.shasankp000.relocated:com.github.amithkoujalgi'
+	relocate 'com.github.amithkoujalgi', 'net.shasankp000.relocated.com.github.amithkoujalgi'
 }
 
 processResources {

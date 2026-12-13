@@ -16,20 +16,29 @@ public class DangerZoneDetector {
      * @return The effective danger distance (distance from lava + distance from cliff).
      */
     public static double detectDangerZone(ServerPlayer source, int lavaRange, int cliffRange, int cliffDepth) {
-        // Detect nearby lava blocks
         double lavaDistance = LavaDetector.detectNearestLava(source, lavaRange, BOUNDING_BOX_SIZE);
-        if (lavaDistance == Double.MAX_VALUE) {
-            lavaDistance = 0; // Default to 0 if no lava is nearby
-        }
-
-        // Detect nearby cliffs
         double cliffDistance = CliffDetector.detectCliffWithBoundingBox(source, cliffRange, cliffDepth);
-        if (cliffDistance == Double.MAX_VALUE) {
-            cliffDistance = 0; // Default to 0 if no cliffs are nearby
-        }
+        return combineHazardDistances(lavaDistance, cliffDistance);
+    }
 
-        // Calculate the effective danger distance
-        return lavaDistance + cliffDistance;
+    /**
+     * Combines nearest lava and cliff distances by taking the closest active hazard
+     * (instead of summing them, which would misclassify two close hazards as safe).
+     * Returns {@code 0.0} when no hazard is detected.
+     */
+    static double combineHazardDistances(double lavaDistance, double cliffDistance) {
+        boolean hasLava = lavaDistance > 0.0 && lavaDistance < Double.MAX_VALUE;
+        boolean hasCliff = cliffDistance > 0.0 && cliffDistance < Double.MAX_VALUE;
+        if (hasLava && hasCliff) {
+            return Math.min(lavaDistance, cliffDistance);
+        }
+        if (hasLava) {
+            return lavaDistance;
+        }
+        if (hasCliff) {
+            return cliffDistance;
+        }
+        return 0.0;
     }
 }
 

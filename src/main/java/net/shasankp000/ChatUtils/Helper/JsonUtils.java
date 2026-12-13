@@ -15,22 +15,31 @@ public class JsonUtils {
         // Remove ```json and ``` markers
         jsonString = jsonString.replaceAll("```json", "").replaceAll("```", "").trim();
 
-        // Remove non-printable characters
-        jsonString = jsonString.replaceAll("[^\\x20-\\x7E]", "").replaceAll("\\\\n", "").replaceAll("\\s+", " ");
+        // Remove only ASCII control characters; non-ASCII text (e.g. Japanese) must be preserved.
+        jsonString = jsonString.replaceAll("[\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F\\x7F]", "");
 
-        // Attempt to correct common JSON structure errors
-        jsonString = correctParameterNames(jsonString);
-
-        // Ensure proper JSON format
-        jsonString = jsonString.replaceAll("\\s*:\\s*", ":").replaceAll("\\s*,\\s*", ",");
-        jsonString = jsonString.replaceAll("}\\s*]", "}]");
-
-        // If the JSON still seems malformed, attempt to manually correct it
-        if (!isValidJson(jsonString)) {
-            jsonString = attemptManualCorrection(jsonString);
+        // Well-formed JSON is returned untouched so string values are never altered.
+        if (isValidJson(jsonString)) {
+            return jsonString;
         }
 
-        return jsonString;
+        // Legacy repairs for malformed LLM output.
+        String repaired = correctParameterNames(jsonString);
+        repaired = repaired.replaceAll("}\\s*]", "}]");
+
+        if (!isValidJson(repaired)) {
+            repaired = attemptManualCorrection(repaired);
+        }
+
+        // Last resort: the parameter array may simply have been left unclosed.
+        if (!isValidJson(repaired) && !repaired.endsWith("}]") && repaired.contains("\"parameterName\"")) {
+            String closed = repaired + "}]";
+            if (isValidJson(closed)) {
+                return closed;
+            }
+        }
+
+        return repaired;
     }
 
     private static String correctParameterNames(String jsonString) {
@@ -49,17 +58,10 @@ public class JsonUtils {
         Matcher matcher = pattern.matcher(jsonString);
         StringBuffer sb = new StringBuffer();
 
-        int counter = 0;
         while (matcher.find()) {
             matcher.appendReplacement(sb, Matcher.quoteReplacement("\"parameterName\":\"" + matcher.group(1) + "\",\"parameterValue\":\"" + matcher.group(2) + "\""));
-            counter++;
         }
         matcher.appendTail(sb);
-
-        // Ensure the parameter array is correctly closed
-        if (counter > 0 && !jsonString.endsWith("}]")) {
-            sb.append("}]");
-        }
         return sb;
     }
 
@@ -67,9 +69,9 @@ public class JsonUtils {
         try {
             JsonReader reader = new JsonReader(new StringReader(jsonString));
             reader.setStrictness(Strictness.LENIENT);
-            JsonParser.parseReader(reader).getAsJsonObject();
-            return true;
-        } catch (JsonSyntaxException | IllegalStateException e) {
+            com.google.gson.JsonElement element = JsonParser.parseReader(reader);
+            return element.isJsonObject() || element.isJsonArray();
+        } catch (com.google.gson.JsonParseException | IllegalStateException e) {
             return false;
         }
     }

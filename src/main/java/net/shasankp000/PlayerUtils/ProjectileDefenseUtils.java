@@ -206,8 +206,8 @@ public class ProjectileDefenseUtils {
      * Returns a direction vector (normalized) or null if no dodge needed
      */
     public static Vec3 calculateDodgeDirection(ServerPlayer bot, IncomingProjectile projectile) {
-        if (projectile.distance > IMMEDIATE_THREAT_DISTANCE) {
-            return null; // No immediate dodge needed
+        if (projectile.distance > MEDIUM_THREAT_DISTANCE) {
+            return null; // Too far away to dodge
         }
 
         Vec3 botPos = bot.position();
@@ -215,12 +215,20 @@ public class ProjectileDefenseUtils {
         Vec3 projectileVelocity = projectile.velocity;
 
         // Calculate perpendicular direction to projectile velocity
-        // This gives us the best direction to sidestep
-        Vec3 perpendicularDir = new Vec3(
+        Vec3 rawPerp = new Vec3(
             -projectileVelocity.z, // Swap and negate for perpendicular
             0, // Don't dodge vertically
             projectileVelocity.x
-        ).normalize();
+        );
+        if (rawPerp.lengthSqr() < 1e-6) {
+            // Projectile moving nearly vertically; fall back to horizontal perpendicular from source
+            Vec3 fromProj = botPos.subtract(projectilePos);
+            rawPerp = new Vec3(-fromProj.z, 0, fromProj.x);
+            if (rawPerp.lengthSqr() < 1e-6) {
+                rawPerp = new Vec3(1, 0, 0);
+            }
+        }
+        Vec3 perpendicularDir = rawPerp.normalize();
 
         // Check which side has more clearance
         Vec3 leftDodge = perpendicularDir;

@@ -24,8 +24,15 @@ public class RangedWeaponUtils {
         String mainHandName = mainHand.getHoverName().getString().toLowerCase();
         String offHandName = offHand.getHoverName().getString().toLowerCase();
 
-        return mainHandName.contains("bow") || mainHandName.contains("crossbow") ||
-               offHandName.contains("bow") || offHandName.contains("crossbow");
+        return isBowOrCrossbowName(mainHandName) || isBowOrCrossbowName(offHandName);
+    }
+
+    private static boolean isBowOrCrossbowName(String lowerName) {
+        return lowerName.contains("crossbow") || (lowerName.contains("bow") && !lowerName.contains("bowl"));
+    }
+
+    private static boolean isPureBowName(String lowerName) {
+        return lowerName.contains("bow") && !lowerName.contains("crossbow") && !lowerName.contains("bowl");
     }
 
     /**
@@ -151,8 +158,7 @@ public class RangedWeaponUtils {
         String mainHandName = mainHand.getHoverName().getString().toLowerCase();
         String offHandName = offHand.getHoverName().getString().toLowerCase();
 
-        return (mainHandName.contains("bow") && !mainHandName.contains("crossbow")) ||
-               (offHandName.contains("bow") && !offHandName.contains("crossbow"));
+        return isPureBowName(mainHandName) || isPureBowName(offHandName);
     }
 
     /**
@@ -449,9 +455,8 @@ public class RangedWeaponUtils {
      * Simple line of sight check (can be improved with raycasting)
      */
     private static boolean hasLineOfSight(ServerPlayer bot, Entity target) {
-        // Basic check: target is roughly at the same Y level or visible
-        double yDiff = Math.abs(bot.getY() - target.getY());
-        return yDiff < 5.0; // Simplified check
+        if (bot == null || target == null) return false;
+        return bot.hasLineOfSight(target);
     }
 
     /**
@@ -539,8 +544,8 @@ public class RangedWeaponUtils {
      *
      * Simplified to quadratic form and solved for the optimal launch angle
      */
-    private static float calculateBallisticPitch(double horizontalDistance, double verticalOffset,
-                                                  double velocity, double gravity, double drag) {
+    static float calculateBallisticPitch(double horizontalDistance, double verticalOffset,
+                                         double velocity, double gravity, double drag) {
         // For very close targets (< 3 blocks), use simple direct aim
         if (horizontalDistance < 3.0) {
             return (float) -Math.toDegrees(Math.atan2(verticalOffset, horizontalDistance));
@@ -575,8 +580,8 @@ public class RangedWeaponUtils {
         if (discriminant < 0) {
             LOGGER.warn("Target out of range at {}m - using max trajectory angle",
                 String.format("%.1f", horizontalDistance));
-            // Use 45° for maximum range (slightly higher for long shots)
-            return horizontalDistance > 30 ? 42.0f : 40.0f;
+            // Negative pitch looks UP in Minecraft (-40° to -42° for maximum range)
+            return horizontalDistance > 30 ? -42.0f : -40.0f;
         }
 
         // Two solutions exist (high arc and low arc) - we prefer the LOW arc for faster travel time
@@ -644,7 +649,7 @@ public class RangedWeaponUtils {
         for (int i = 0; i < 9; i++) {
             ItemStack stack = bot.getInventory().getItem(i);
             String itemName = stack.getHoverName().getString().toLowerCase();
-            if (itemName.contains("bow") || itemName.contains("crossbow")) {
+            if (isBowOrCrossbowName(itemName)) {
                 return i + 1; // Hotbar slots are 1-indexed in commands
             }
         }
@@ -1097,7 +1102,7 @@ public class RangedWeaponUtils {
         // Check if already equipped
         ItemStack mainHand = bot.getMainHandItem();
         String mainHandName = mainHand.getHoverName().getString().toLowerCase();
-        if (mainHandName.contains("bow") || mainHandName.contains("crossbow")) {
+        if (isBowOrCrossbowName(mainHandName)) {
             LOGGER.info("Bow/Crossbow already equipped in mainhand");
             return;
         }
@@ -1107,7 +1112,7 @@ public class RangedWeaponUtils {
         for (int i = 0; i < 9; i++) {
             ItemStack stack = bot.getInventory().getItem(i);
             String itemName = stack.getHoverName().getString().toLowerCase();
-            if (itemName.contains("bow") || itemName.contains("crossbow")) {
+            if (isBowOrCrossbowName(itemName)) {
                 weaponSlot = i;
                 break;
             }
@@ -1118,7 +1123,7 @@ public class RangedWeaponUtils {
             for (int i = 9; i < 36; i++) {
                 ItemStack stack = bot.getInventory().getItem(i);
                 String itemName = stack.getHoverName().getString().toLowerCase();
-                if (itemName.contains("bow") || itemName.contains("crossbow")) {
+                if (isBowOrCrossbowName(itemName)) {
                     // Find empty hotbar slot
                     int emptySlot = -1;
                     for (int h = 0; h < 9; h++) {

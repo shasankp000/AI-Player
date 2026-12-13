@@ -33,7 +33,7 @@ public class AnthropicEmbeddingClient implements EmbeddingClient {
     public AnthropicEmbeddingClient(String apiKey, String modelName) {
         this.apiKey = apiKey;
         this.modelName = modelName;
-        this.client = HttpClient.newHttpClient();
+        this.client = net.shasankp000.ServiceLLMClients.SharedHttpClient.get();
     }
 
     @Override

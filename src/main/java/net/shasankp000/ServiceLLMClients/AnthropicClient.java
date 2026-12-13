@@ -22,7 +22,7 @@ public class AnthropicClient implements LLMClient {
     public AnthropicClient(String apiKey, String modelName) {
         this.apiKey = apiKey;
         this.modelName = modelName;
-        this.client = HttpClient.newHttpClient();
+        this.client = net.shasankp000.ServiceLLMClients.SharedHttpClient.get();
     }
 
     @Override
@@ -33,13 +33,12 @@ public class AnthropicClient implements LLMClient {
 
             JsonArray messages = new JsonArray();
 
-            // 1. Create the system message object and add it to the array
-            JsonObject systemMessage = new JsonObject();
-            systemMessage.addProperty("role", "system");
-            systemMessage.addProperty("content", systemPrompt);
-            messages.add(systemMessage);
+            // The Messages API forbids a "system" role inside messages; it is a top-level field.
+            if (systemPrompt != null && !systemPrompt.isBlank()) {
+                requestBody.addProperty("system", systemPrompt);
+            }
 
-            // 2. Create the user message object and add it to the array
+            // Create the user message object and add it to the array
             JsonObject userMessage = new JsonObject();
             userMessage.addProperty("role", "user");
             userMessage.addProperty("content", userPrompt);
