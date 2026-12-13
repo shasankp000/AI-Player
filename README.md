@@ -79,7 +79,7 @@ OpenAI-compatible API endpoints.
 ---
 # Current stage of the mod
 
-Since the new semester in my college has started this month, I am gonna be under really heavy pressure, since I have to study 11 subjects in total (Machine learning, Linear Algebra, Physics, CyberSecurity, and a lot more lol). Don't worry though I won't stop working on this project, it's just that the updates will be quite slower.
+I still plan to update this mod and bring new changes, but life currently has me in a chokehold with issues on multiple fronts, which is why I cannot allocate time to this project or any of my other projects, but that doesn't mean that this project is discontinued.
 
 It's understandable if y'all leave by then or give up on this project, so, I won't mind. :))
 
