@@ -85,10 +85,9 @@ It's understandable if y'all leave by then or give up on this project, so, I won
 
 Thank you all from the core of my heart for the support so far. I never imagined we would come this far.
 
-Latest Update: 21/8/2025 at 04:08 AM IST (Indian Standard Time)
+Latest Update: 13/12/2026 at 09:24 AM IST (Indian Standard Time)
 
-
-Please have patience while waiting for updates. Since I am the only guy working on this project, it does take me time to address all the issues/add in new features.
+Please have patience while waiting for updates that make significant changes to the gameplay. Since I am the only guy working on this project, it does take me time to address all the issues/add in new features.
 
 ---
 
