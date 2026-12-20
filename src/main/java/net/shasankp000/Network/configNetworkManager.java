@@ -1,6 +1,8 @@
 package net.shasankp000.Network;
 
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.fabricmc.fabric.api.permission.v1.PermissionContext;
+import net.fabricmc.fabric.api.permission.v1.PermissionPredicates;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
@@ -10,10 +12,22 @@ import net.shasankp000.ChatUtils.ChatUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.function.Predicate;
+
 
 public class configNetworkManager {
 
     public static final Logger LOGGER = LoggerFactory.getLogger("ConfigNetworkMan");
+    public static final Predicate<CommandSourceStack> BOT_COMMAND_PERMISSION = PermissionPredicates.custom(
+            context -> {
+                CommandSourceStack source = context.get(PermissionContext.COMMAND_SOURCE_STACK);
+                return source != null && canUseBotCommands(source);
+            }, false);
+    public static final Predicate<CommandSourceStack> CONFIG_COMMAND_PERMISSION = PermissionPredicates.custom(
+            context -> {
+                CommandSourceStack source = context.get(PermissionContext.COMMAND_SOURCE_STACK);
+                return source != null && canManageServerConfig(source.getPlayer());
+            }, false);
 
     /**
      * Returns whether the player may view and update the server's AI configuration.

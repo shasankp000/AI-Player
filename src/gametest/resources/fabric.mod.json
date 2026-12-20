@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "ai-player-gametest",
+  "version": "1.0.0",
+  "name": "AI Player gameplay smoke tests",
+  "environment": "client",
+  "entrypoints": {
+    "fabric-client-gametest": [
+      "net.shasankp000.gametest.BotGameplayTest"
+    ]
+  }
+}
