@@ -132,7 +132,7 @@ public class InputPacketHandler {
          */
         public static void setLook(ServerPlayer bot, float yaw, float pitch) {
             bot.setYRot(normalizeYaw(yaw)); // Normalize yaw to [0, 360)
-            bot.setXRot(Mth.clamp(pitch, -90, 90)); // Clamp pitch to valid range
+            bot.setXRot(Math.clamp(pitch, -90.0f, 90.0f)); // Clamp pitch to valid range
         }
 
         /**

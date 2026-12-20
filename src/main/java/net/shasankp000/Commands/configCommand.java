@@ -10,7 +10,7 @@ public class configCommand {
     public static void register() {
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> {
             dispatcher.register(Commands.literal("configMan")
-                    .requires(source -> configNetworkManager.canManageServerConfig(source.getPlayer()))
+                    .requires(configNetworkManager.CONFIG_COMMAND_PERMISSION)
                     .executes(context -> {
                         ServerPlayer player = context.getSource().getPlayer();
                         configNetworkManager.sendOpenConfigPacket(player);

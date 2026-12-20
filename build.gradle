@@ -48,6 +48,12 @@ repositories {
 
 fabricApi {
 	configureDataGeneration()
+	configureTests {
+		createSourceSet = true
+		modId = 'ai-player-gametest'
+		enableGameTests = false
+		enableClientGameTests = true
+	}
 }
 
 loom {
@@ -64,7 +70,7 @@ dependencies {
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"
 	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
 	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
-	implementation "com.github.gnembon:fabric-carpet:v26.3"
+	implementation "com.github.gnembon:fabric-carpet:v26.4.1"
 
 	// Core application dependencies
 	implementation 'com.github.amithkoujalgi:ollama4j:1.0.77'

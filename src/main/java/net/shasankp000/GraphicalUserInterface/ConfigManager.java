@@ -79,9 +79,9 @@ public class ConfigManager extends Screen {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+    public void extractRenderState(GuiGraphicsExtractor context) {
         int centerX = this.width / 2;
-        String title = "AI-Player Mod Configuration Menu v1.0.6.2-release+26.3";
+        String title = "AI-Player Mod Configuration Menu v1.0.6.2-release+26.4.1";
         context.text(this.font, title, centerX - (this.font.width(title) / 2), 20, 0xFFFFFFFF, true);
 
         int labelX = searchField.getX();
@@ -99,7 +99,7 @@ public class ConfigManager extends Screen {
         String helpText = "Search to filter models • Select a model and click Save";
         context.text(this.font, helpText, centerX - (this.font.width(helpText) / 2), this.height - 65, 0xFFFFB6C1, true);
 
-        super.extractRenderState(context, mouseX, mouseY, delta);
+        super.extractRenderState(context);
     }
 
     private void onSearchChanged(String searchText) {
