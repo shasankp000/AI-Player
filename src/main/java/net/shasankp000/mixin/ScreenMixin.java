@@ -16,7 +16,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public class ScreenMixin {
 
     @Inject(method = "extractRenderState", at = @At("TAIL"))
-    private void onExtractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
+    private void onExtractRenderState(GuiGraphicsExtractor context, CallbackInfo ci) {
         // Render the compact progress bar at the bottom of ANY screen
         NLPDownloadOverlay.renderOnAnyScreen(context, context.guiWidth(), context.guiHeight());
     }

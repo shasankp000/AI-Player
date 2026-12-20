@@ -37,7 +37,7 @@ public class DropdownMenuWidget extends AbstractWidget {
     }
 
     @Override
-    protected void extractWidgetRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+    protected void extractWidgetRenderState(GuiGraphicsExtractor context) {
         Font tr = Minecraft.getInstance().font;
 
         // Draw main box
@@ -60,8 +60,8 @@ public class DropdownMenuWidget extends AbstractWidget {
 
             for (int i = 0; i < listSize; i++) {
                 int optionY = this.getY() + this.height + (i * rowHeight);
-                boolean isMouseOverOption = mouseX >= this.getX() && mouseX < this.getX() + this.width &&
-                                            mouseY >= optionY && mouseY < optionY + rowHeight;
+                boolean isMouseOverOption = context.mouseX() >= this.getX() && context.mouseX() < this.getX() + this.width &&
+                                            context.mouseY() >= optionY && context.mouseY() < optionY + rowHeight;
 
                 // Highlight if mouse hovered OR keyboard hovered
                 if (isMouseOverOption || i == hoveredIndex) {

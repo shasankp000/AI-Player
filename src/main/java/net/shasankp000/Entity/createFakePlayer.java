@@ -5,7 +5,6 @@ import carpet.patches.FakeClientConnection;
 import carpet.utils.Messenger;
 import com.google.gson.Gson;
 import com.mojang.authlib.GameProfile;
-import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.network.protocol.PacketFlow;
@@ -18,6 +17,7 @@ import net.minecraft.server.level.ClientInformation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
+import net.minecraft.server.network.ClientDebugInfo;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -27,7 +27,6 @@ import net.minecraft.world.food.FoodData;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.portal.TeleportTransition;
 import net.minecraft.world.phys.Vec3;
 import java.io.InputStreamReader;
@@ -116,7 +115,7 @@ public class createFakePlayer extends ServerPlayer {
 
     private static void spawnFake(MinecraftServer server, ServerLevel worldIn, GameProfile gameprofile, Vec3 pos, double yaw, double pitch, GameType gamemode, boolean flying, ResourceKey<Level> dimensionId) {
         createFakePlayer instance = new createFakePlayer(server, worldIn, gameprofile, ClientInformation.createDefault(), false);
-        server.getPlayerList().placeNewPlayer(new FakeClientConnection(PacketFlow.SERVERBOUND), instance, new CommonListenerCookie(gameprofile, 0, instance.clientInformation(), false));
+        server.getPlayerList().placeNewPlayer(new FakeClientConnection(PacketFlow.SERVERBOUND), instance, new CommonListenerCookie(gameprofile, 0, instance.clientInformation(), false, new ClientDebugInfo()));
         instance.teleportTo(worldIn, pos.x, pos.y, pos.z, Set.of(), (float) yaw, (float) pitch, false);
         instance.setHealth(20.0F);
         instance.unsetRemoved();
@@ -237,11 +236,6 @@ public class createFakePlayer extends ServerPlayer {
     @Override
     public boolean allowsListing() {
         return CarpetSettings.allowListingFakePlayers;
-    }
-
-    @Override
-    protected void checkFallDamage(double y, boolean onGround, BlockState state, BlockPos pos) {
-        doCheckFallDamage(0.0, y, 0.0, onGround);
     }
 
     @Override
