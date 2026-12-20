@@ -48,6 +48,12 @@ repositories {
 
 fabricApi {
 	configureDataGeneration()
+	configureTests {
+		createSourceSet = true
+		modId = 'ai-player-gametest'
+		enableGameTests = false
+		enableClientGameTests = true
+	}
 }
 
 loom {

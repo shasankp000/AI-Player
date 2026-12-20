@@ -1,8 +1,8 @@
 package net.shasankp000.Commands;
 
-import com.mojang.brigadier.arguments.IntegerArgumentType;
-import com.mojang.brigadier.arguments.BoolArgumentType;
-import com.mojang.brigadier.arguments.StringArgumentType;
+import net.minecraft.commands.arguments.IntegerArgument;
+import net.minecraft.commands.arguments.BooleanArgument;
+import net.minecraft.commands.arguments.StringArgument;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
@@ -72,7 +72,11 @@ import net.shasankp000.PacketHandler.InputPacketHandler;
 
 public class modCommandRegistry {
 
-    private static final ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(1);
+    private static final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(task -> {
+        Thread thread = new Thread(task, "ai-player-command-timer");
+        thread.setDaemon(true);
+        return thread;
+    });
     public static boolean isTrainingMode = false;
     public static String botName = "";
     public static final Logger LOGGER = LoggerFactory.getLogger("mod-command-registry");
@@ -103,13 +107,13 @@ public class modCommandRegistry {
 
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> dispatcher.register(
                 literal("bot")
-                        .requires(net.shasankp000.Network.configNetworkManager::canUseBotCommands)
+                        .requires(net.shasankp000.Network.configNetworkManager.BOT_COMMAND_PERMISSION)
                         .then(literal("spawn")
-                                .then(Commands.argument("bot_name", StringArgumentType.string())
-                                        .then(Commands.argument("mode", StringArgumentType.string())
+                                .then(Commands.argument("bot_name", StringArgument.string())
+                                        .then(Commands.argument("mode", StringArgument.string())
                                                 .executes(context -> {
 
-                                                    String spawnMode = StringArgumentType.getString(context, "mode");
+                                                    String spawnMode = StringArgument.getString(context, "mode");
 
                                                     spawnBot(context, spawnMode);
 
@@ -121,7 +125,7 @@ public class modCommandRegistry {
                         )
                         .then(literal("walk")
                                 .then(Commands.argument("bot", EntityArgument.player())
-                                        .then(Commands.argument("till", IntegerArgumentType.integer())
+                                        .then(Commands.argument("till", IntegerArgument.integer())
                                                 .executes(context -> { botWalk(context); return 1; })
                                         )
                                 )
@@ -144,7 +148,7 @@ public class modCommandRegistry {
                         .then(literal("go_to")
                                 .then(Commands.argument("bot", EntityArgument.player())
                                         .then(Commands.argument("pos", BlockPosArgument.blockPos())
-                                                .then(Commands.argument("sprint", StringArgumentType.string())
+                                                .then(Commands.argument("sprint", StringArgument.string())
                                                         .executes(context -> { botGo(context); return 1; })
                                                 )
                                         )
@@ -155,7 +159,7 @@ public class modCommandRegistry {
                                         .then(literal("status")
                                                 .executes(context -> navigationDebugStatus(context)))
                                         .then(literal("particles")
-                                                .then(Commands.argument("enabled", BoolArgumentType.bool())
+                                                .then(Commands.argument("enabled", BooleanArgument.bool())
                                                         .executes(context -> navigationDebugParticles(context)))))
                         )
                         // ----------------------------------------------------------------
@@ -167,9 +171,9 @@ public class modCommandRegistry {
                         // ----------------------------------------------------------------
                         .then(literal("stance")
                                 .then(Commands.argument("bot", EntityArgument.player())
-                                        .then(Commands.argument("mode", StringArgumentType.string())
+                                        .then(Commands.argument("mode", StringArgument.string())
                                                 // variant with optional target player name (for follow)
-                                                .then(Commands.argument("target", StringArgumentType.string())
+                                                .then(Commands.argument("target", StringArgument.string())
                                                         .executes(context -> {
                                                             botStance(context, true);
                                                             return 1;
@@ -185,7 +189,7 @@ public class modCommandRegistry {
                         )
                         .then(literal("send_message_to")
                                 .then(Commands.argument("bot", EntityArgument.player())
-                                        .then(Commands.argument("message", StringArgumentType.greedyString())
+                                        .then(Commands.argument("message", StringArgument.greedyString())
                                                 .executes(context -> {
 
                                                     ollamaClient.execute(context);
@@ -209,12 +213,12 @@ public class modCommandRegistry {
                         )
                         .then(literal("get_block_map")
                                 .then(Commands.argument("bot", EntityArgument.player())
-                                        .then(Commands.argument("vertical", IntegerArgumentType.integer())
-                                                .then(Commands.argument("horizontal", IntegerArgumentType.integer())
+                                        .then(Commands.argument("vertical", IntegerArgument.integer())
+                                                .then(Commands.argument("horizontal", IntegerArgument.integer())
                                                         .executes(context -> {
                                                             ServerPlayer bot = EntityArgument.getPlayer(context, "bot");
-                                                            int y = IntegerArgumentType.getInteger(context, "vertical");
-                                                            int x = IntegerArgumentType.getInteger(context, "horizontal");
+                                                            int y = IntegerArgument.getInteger(context, "vertical");
+                                                            int x = IntegerArgument.getInteger(context, "horizontal");
 
                                                             InternalMap internalMap = new InternalMap(bot, y, x);
                                                             internalMap.updateMap();
@@ -241,11 +245,11 @@ public class modCommandRegistry {
 
                         .then(literal("detect_blocks")
                                 .then(Commands.argument("bot", EntityArgument.player())
-                                        .then(Commands.argument("block_type", StringArgumentType.string())
+                                        .then(Commands.argument("block_type", StringArgument.string())
                                                 .executes(context -> {
 
                                                     ServerPlayer bot = EntityArgument.getPlayer(context, "bot");
-                                                    String blockType = StringArgumentType.getString(context, "block_type");
+                                                    String blockType = StringArgument.getString(context, "block_type");
 
                                                     BlockPos outPutPos = blockDetectionUnit.detectBlocks(bot, blockType);
 
@@ -260,13 +264,13 @@ public class modCommandRegistry {
 
                         .then(literal("turn")
                                 .then(Commands.argument("bot", EntityArgument.player())
-                                        .then(Commands.argument("direction", StringArgumentType.string())
+                                        .then(Commands.argument("direction", StringArgument.string())
                                                 .executes(context -> {
 
                                                     ServerPlayer bot = EntityArgument.getPlayer(context, "bot");
                                                     MinecraftServer server = bot.createCommandSourceStack().getServer();
                                                     assert server != null;
-                                                    String direction = StringArgumentType.getString(context, "direction");
+                                                    String direction = StringArgument.getString(context, "direction");
 
                                                     switch (direction) {
                                                         case "left", "right", "back" -> {
@@ -290,19 +294,19 @@ public class modCommandRegistry {
 
                         .then(literal("chart_path_to_block")
                                 .then(Commands.argument("bot", EntityArgument.player())
-                                        .then(Commands.argument("block_type", StringArgumentType.string())
-                                                .then(Commands.argument("x", IntegerArgumentType.integer())
-                                                        .then(Commands.argument("y", IntegerArgumentType.integer())
-                                                                .then(Commands.argument("z", IntegerArgumentType.integer())
+                                        .then(Commands.argument("block_type", StringArgument.string())
+                                                .then(Commands.argument("x", IntegerArgument.integer())
+                                                        .then(Commands.argument("y", IntegerArgument.integer())
+                                                                .then(Commands.argument("z", IntegerArgument.integer())
                                                                         .executes(context -> {
 
                                                                             ServerPlayer bot = EntityArgument.getPlayer(context, "bot");
                                                                             MinecraftServer server = bot.createCommandSourceStack().getServer();
                                                                             assert server != null;
-                                                                            String blockType = StringArgumentType.getString(context, "block_type");
-                                                                            int x = IntegerArgumentType.getInteger(context, "x");
-                                                                            int y = IntegerArgumentType.getInteger(context, "y");
-                                                                            int z = IntegerArgumentType.getInteger(context, "z");
+                                                                            String blockType = StringArgument.getString(context, "block_type");
+                                                                            int x = IntegerArgument.getInteger(context, "x");
+                                                                            int y = IntegerArgument.getInteger(context, "y");
+                                                                            int z = IntegerArgument.getInteger(context, "z");
 
                                                                             BlockPos targetPos = new BlockPos(x, y, z);
 
@@ -319,11 +323,11 @@ public class modCommandRegistry {
 
                         .then(literal("shoot_arrow")
                                 .then(Commands.argument("bot", EntityArgument.player())
-                                        .then(Commands.argument("debug", StringArgumentType.string())
+                                        .then(Commands.argument("debug", StringArgument.string())
                                                 .executes(context -> {
 
                                                     ServerPlayer bot = EntityArgument.getPlayer(context, "bot");
-                                                    String debugMode = StringArgumentType.getString(context, "debug");
+                                                    String debugMode = StringArgument.getString(context, "debug");
                                                     MinecraftServer server = bot.createCommandSourceStack().getServer();
                                                     assert server != null;
                                                     CommandSourceStack botSource = bot.createCommandSourceStack().withSuppressedOutput().withMaximumPermission(net.minecraft.server.permissions.PermissionSet.ALL_PERMISSIONS);
@@ -520,10 +524,10 @@ public class modCommandRegistry {
 
                         .then(literal("plan")
                                 .then(Commands.argument("bot", EntityArgument.player())
-                                        .then(Commands.argument("goal", StringArgumentType.greedyString())
+                                        .then(Commands.argument("goal", StringArgument.greedyString())
                                                 .executes(context -> {
                                                     ServerPlayer bot = EntityArgument.getPlayer(context, "bot");
-                                                    String goal = StringArgumentType.getString(context, "goal");
+                                                    String goal = StringArgument.getString(context, "goal");
                                                     MinecraftServer server = bot.createCommandSourceStack().getServer();
                                                     assert server != null;
                                                     CommandSourceStack botSource = bot.createCommandSourceStack().withSuppressedOutput().withMaximumPermission(net.minecraft.server.permissions.PermissionSet.ALL_PERMISSIONS);
@@ -571,16 +575,16 @@ public class modCommandRegistry {
 
                         .then(literal("mine_block")
                                 .then(Commands.argument("bot", EntityArgument.player())
-                                        .then(Commands.argument("block_type", StringArgumentType.string())
-                                                .then(Commands.argument("x", IntegerArgumentType.integer())
-                                                        .then(Commands.argument("y", IntegerArgumentType.integer())
-                                                                .then(Commands.argument("z", IntegerArgumentType.integer())
+                                        .then(Commands.argument("block_type", StringArgument.string())
+                                                .then(Commands.argument("x", IntegerArgument.integer())
+                                                        .then(Commands.argument("y", IntegerArgument.integer())
+                                                                .then(Commands.argument("z", IntegerArgument.integer())
                                                                         .executes(context -> {
 
                                                                             ServerPlayer bot = EntityArgument.getPlayer(context, "bot");
-                                                                            int x = IntegerArgumentType.getInteger(context, "x");
-                                                                            int y = IntegerArgumentType.getInteger(context, "y");
-                                                                            int z = IntegerArgumentType.getInteger(context, "z");
+                                                                            int x = IntegerArgument.getInteger(context, "x");
+                                                                            int y = IntegerArgument.getInteger(context, "y");
+                                                                            int z = IntegerArgument.getInteger(context, "z");
                                                                             CommandSourceStack source = context.getSource();
                                                                             MiningTool.mineBlock(bot, new BlockPos(x, y, z))
                                                                                     .thenAccept(result -> ChatUtils.sendSystemMessage(
@@ -598,12 +602,12 @@ public class modCommandRegistry {
 
                         .then(literal("use-key")
                                 .then(Commands.argument("bot", EntityArgument.player())
-                                        .then(Commands.argument("key", StringArgumentType.string())
+                                        .then(Commands.argument("key", StringArgument.string())
                                                 .executes(context -> {
                                                     MinecraftServer server = context.getSource().getServer();
 
                                                     CommandSourceStack serverSource = server.createCommandSourceStack();
-                                                    String inputKey = StringArgumentType.getString(context, "key");
+                                                    String inputKey = StringArgument.getString(context, "key");
 
                                                     switch (inputKey) {
                                                         case "W":
@@ -641,19 +645,19 @@ public class modCommandRegistry {
 
                         .then(literal("look")
                                 .then(Commands.argument("bot", EntityArgument.player())
-                                        .then(Commands.argument("bot_name", StringArgumentType.string())
-                                                .then(Commands.argument("direction", StringArgumentType.string())
+                                        .then(Commands.argument("bot_name", StringArgument.string())
+                                                .then(Commands.argument("direction", StringArgument.string())
                                                         .executes(context -> {
 
                                                             MinecraftServer server = context.getSource().getServer();
 
                                                             CommandSourceStack serverSource = server.createCommandSourceStack();
 
-                                                            String botName = StringArgumentType.getString(context, "bot_name");
+                                                            String botName = StringArgument.getString(context, "bot_name");
 
                                                             ServerPlayer bot = context.getSource().getServer().getPlayerList().getPlayerByName(botName);
 
-                                                            String direction = StringArgumentType.getString(context, "direction");
+                                                            String direction = StringArgument.getString(context, "direction");
 
                                                             switch (direction) {
 
@@ -690,13 +694,13 @@ public class modCommandRegistry {
 
                         .then(literal("release-all-keys")
                                 .then(Commands.argument("bot", EntityArgument.player())
-                                        .then(Commands.argument("bot_name", StringArgumentType.string())
+                                        .then(Commands.argument("bot_name", StringArgument.string())
                                                 .executes(context -> {
                                                     MinecraftServer server = context.getSource().getServer();
 
                                                     CommandSourceStack serverSource = server.createCommandSourceStack();
 
-                                                    String botName = StringArgumentType.getString(context, "bot_name");
+                                                    String botName = StringArgument.getString(context, "bot_name");
 
                                                     InputPacketHandler.manualPacketReleaseMovementKey(context);
 
@@ -711,18 +715,18 @@ public class modCommandRegistry {
 
                         .then(literal("detectDangerZone")
                                 .then(Commands.argument("bot", EntityArgument.player())
-                                        .then(Commands.argument("lavaRange", IntegerArgumentType.integer())
-                                                .then(Commands.argument("cliffRange", IntegerArgumentType.integer())
-                                                        .then(Commands.argument("cliffDepth", IntegerArgumentType.integer())
+                                        .then(Commands.argument("lavaRange", IntegerArgument.integer())
+                                                .then(Commands.argument("cliffRange", IntegerArgument.integer())
+                                                        .then(Commands.argument("cliffDepth", IntegerArgument.integer())
                                                                 .executes(context -> {
 
                                                                     ServerPlayer bot = EntityArgument.getPlayer(context, "bot");
                                                                     CommandSourceStack botSource = bot.createCommandSourceStack().withSuppressedOutput().withMaximumPermission(net.minecraft.server.permissions.PermissionSet.ALL_PERMISSIONS);
                                                                     MinecraftServer server = botSource.getServer();
 
-                                                                    int lavaRange = IntegerArgumentType.getInteger(context, "lavaRange");
-                                                                    int cliffRange = IntegerArgumentType.getInteger(context, "cliffRange");
-                                                                    int cliffDepth = IntegerArgumentType.getInteger(context, "cliffDepth");
+                                                                    int lavaRange = IntegerArgument.getInteger(context, "lavaRange");
+                                                                    int cliffRange = IntegerArgument.getInteger(context, "cliffRange");
+                                                                    int cliffDepth = IntegerArgument.getInteger(context, "cliffDepth");
 
                                                                     server.execute(() -> {
                                                                         double dangerDistance = DangerZoneDetector.detectDangerZone(bot, lavaRange, cliffRange, cliffDepth);
@@ -930,11 +934,11 @@ public class modCommandRegistry {
                                                     "[" + bot.getName().getString() + "] mood: " + snapshot);
                                             return 1;
                                         })
-                                        .then(Commands.argument("mood_label", StringArgumentType.string())
+                                        .then(Commands.argument("mood_label", StringArgument.string())
                                                 .executes(context -> {
                                                     ServerPlayer bot = EntityArgument.getPlayer(context, "bot");
                                                     String botName = bot.getName().getString();
-                                                    String labelStr = StringArgumentType.getString(context, "mood_label").toUpperCase();
+                                                    String labelStr = StringArgument.getString(context, "mood_label").toUpperCase();
                                                     MoodLabel label;
                                                     try {
                                                         label = MoodLabel.valueOf(labelStr);
@@ -977,11 +981,11 @@ public class modCommandRegistry {
                                                     "[" + botName + "] available personas: " + all);
                                             return 1;
                                         })
-                                        .then(Commands.argument("persona_id", StringArgumentType.string())
+                                        .then(Commands.argument("persona_id", StringArgument.string())
                                                 .executes(context -> {
                                                     ServerPlayer bot = EntityArgument.getPlayer(context, "bot");
                                                     String botName = bot.getName().getString();
-                                                    String personaId = StringArgumentType.getString(context, "persona_id");
+                                                    String personaId = StringArgument.getString(context, "persona_id");
                                                     Optional<PersonaTemplate> opt = PersonaRegistry.get(personaId);
                                                     if (opt.isEmpty()) {
                                                         String all = PersonaRegistry.ids().stream()
@@ -1101,7 +1105,7 @@ public class modCommandRegistry {
             return;
         }
 
-        String mode = StringArgumentType.getString(context, "mode").toLowerCase();
+        String mode = StringArgument.getString(context, "mode").toLowerCase();
         String botName = bot.getName().getString();
         CommandSourceStack cmdSource = context.getSource();
 
@@ -1120,7 +1124,7 @@ public class modCommandRegistry {
                 MinecraftServer server = cmdSource.getServer();
                 ServerPlayer targetPlayer;
                 if (hasTarget) {
-                    String target = StringArgumentType.getString(context, "target");
+                    String target = StringArgument.getString(context, "target");
                     targetPlayer = server.getPlayerList().getPlayerByName(target);
                     if (targetPlayer == null) {
                         ChatUtils.sendSystemMessage(cmdSource,
@@ -1173,7 +1177,7 @@ public class modCommandRegistry {
 
         GameType mode = GameType.SURVIVAL;
 
-        botName = StringArgumentType.getString(context, "bot_name");
+        botName = StringArgument.getString(context, "bot_name");
 
         CommandSourceStack serverSource = server.createCommandSourceStack();
 
@@ -1333,7 +1337,7 @@ public class modCommandRegistry {
 
         MinecraftServer server = context.getSource().getServer();
 
-        String botName = StringArgumentType.getString(context, "bot_name");
+        String botName = StringArgument.getString(context, "bot_name");
 
         ServerPlayer bot = server.getPlayerList().getPlayerByName(botName);
 
@@ -1393,7 +1397,7 @@ public class modCommandRegistry {
         ServerPlayer bot = null;
         try {bot = EntityArgument.getPlayer(context, "bot");} catch (CommandSyntaxException ignored) {}
 
-        int travelTime = IntegerArgumentType.getInteger(context, "till");
+        int travelTime = IntegerArgument.getInteger(context, "till");
 
 
         if (bot == null) {
@@ -1411,7 +1415,7 @@ public class modCommandRegistry {
             CommandSourceStack botSource = bot.createCommandSourceStack().withPermission(net.minecraft.server.permissions.PermissionSet.ALL_PERMISSIONS).withSuppressedOutput().withMaximumPermission(net.minecraft.server.permissions.PermissionSet.ALL_PERMISSIONS);
             moveForward(server, botSource, botName);
 
-            scheduler.schedule(new BotStopTask(server, botSource, botName), travelTime, TimeUnit.SECONDS);
+            scheduler.schedule(() -> server.execute(new BotStopTask(server, botSource, botName)), travelTime, TimeUnit.SECONDS);
 
 
         }
@@ -1477,7 +1481,7 @@ public class modCommandRegistry {
     private static void botGo(CommandContext<CommandSourceStack> context) {
         MinecraftServer server = context.getSource().getServer();
         BlockPos position = BlockPosArgument.getBlockPos(context, "pos");
-        String sprintFlag = StringArgumentType.getString(context, "sprint");
+        String sprintFlag = StringArgument.getString(context, "sprint");
 
         boolean sprint;
 
@@ -1538,7 +1542,7 @@ public class modCommandRegistry {
     private static int navigationDebugParticles(CommandContext<CommandSourceStack> context)
             throws CommandSyntaxException {
         ServerPlayer bot = EntityArgument.getPlayer(context, "bot");
-        boolean enabled = BoolArgumentType.getBool(context, "enabled");
+        boolean enabled = BooleanArgument.getBool(context, "enabled");
         NavigationService.setParticleDebug(bot.getUUID(), enabled);
         context.getSource().sendSystemMessage(Component.literal(
                 "Navigation route particles " + (enabled ? "enabled" : "disabled") + " for "
